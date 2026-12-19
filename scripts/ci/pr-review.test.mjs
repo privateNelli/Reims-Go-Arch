@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { chinese, english } from "./pr-review-language.mjs";
@@ -312,17 +312,9 @@ async function fakeOCR(t, { exitCode = 0, stdout = null } = {}) {
     "}",
   ].join("\n");
   await writeFile(script, source);
-  let binary;
-  // Darwin sh injects PWD and SHLVL. Launch the fixture directly there so
+  // Shell wrappers inject PWD and SHLVL. Launch the fixture directly so
   // the strict environment assertion observes only values passed by the runner.
-  if (process.platform === "win32" || process.platform === "darwin") {
-    binary = script;
-  } else {
-    binary = join(directory, "ocr");
-    await writeFile(binary, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
-    await chmod(binary, 0o700);
-  }
-  return { directory, binary, record };
+  return { directory, binary: script, record };
 }
 
 function ocrOptions(fake, overrides = {}) {
