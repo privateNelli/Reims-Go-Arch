@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
@@ -16,15 +17,23 @@ import (
 	rt "github.com/Nwflower/reims-go/internal/runtime"
 )
 
+func testRuntimeBins() (ctl, qemu string) {
+	if goruntime.GOOS == "windows" {
+		return "bin/reims-ctl.exe", "qemu/bin/qemu-system-x86_64.exe"
+	}
+	return "bin/reims-ctl", "qemu/bin/qemu-system-x86_64"
+}
+
 func TestArchiveActivationCanRetryWithoutImport(t *testing.T) {
 	dir := t.TempDir()
 	a := &App{cfg: &config.Config{DataRoot: dir}}
 	var archive bytes.Buffer
 	w := zip.NewWriter(&archive)
+	ctl, qemu := testRuntimeBins()
 	if err := w.AddFS(fstest.MapFS{
-		"manifest.json":                   {Data: []byte(`{"commit":"candidate"}`)},
-		"bin/reims-ctl.exe":               {Data: []byte("ctl")},
-		"qemu/bin/qemu-system-x86_64.exe": {Data: []byte("qemu")},
+		"manifest.json": {Data: []byte(`{"commit":"candidate"}`)},
+		ctl:             {Data: []byte("ctl")},
+		qemu:            {Data: []byte("qemu")},
 	}); err != nil {
 		t.Fatal(err)
 	}

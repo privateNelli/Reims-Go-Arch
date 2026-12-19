@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 	"time"
@@ -23,8 +24,12 @@ func installDummyRuntime(t *testing.T, root string) {
 	if err := os.WriteFile(filepath.Join(rtDir, "manifest.json"), []byte(`{"id":"test-rt","version":"test-rt","channel":"stable"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, bin := range []string{"reims-ctl.exe", "qemu-system-x86_64.exe", "qemu-img.exe", "reims-util.exe"} {
-		if err := os.WriteFile(filepath.Join(binDir, bin), []byte("stub"), 0o600); err != nil {
+	bins := []string{"reims-ctl", "qemu-system-x86_64", "qemu-img", "reims-util"}
+	if goruntime.GOOS == "windows" {
+		bins = []string{"reims-ctl.exe", "qemu-system-x86_64.exe", "qemu-img.exe", "reims-util.exe"}
+	}
+	for _, bin := range bins {
+		if err := os.WriteFile(filepath.Join(binDir, bin), []byte("stub"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

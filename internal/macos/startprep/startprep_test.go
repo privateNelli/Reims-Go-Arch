@@ -38,6 +38,29 @@ func TestCheckWHPX(t *testing.T) {
 	}
 }
 
+func TestCheckVirtualizationKVM(t *testing.T) {
+	pEn := &Prep{cfg: config.Config{Locale: i18n.EnUS}}
+	ready := host.Report{OS: "linux", Arch: "amd64", WHPX: host.WHPXUnsupported, KVM: host.KVMReady, Capabilities: host.Capabilities{Provider: host.ProviderKVM}}
+	if err := pEn.CheckVirtualization(ready); err != nil {
+		t.Fatalf("KVM ready should pass, got %v", err)
+	}
+	missing := ready
+	missing.KVM = host.KVMMissing
+	if err := pEn.CheckVirtualization(missing); err == nil || strings.Contains(err.Error(), "WHPX") || strings.Contains(err.Error(), "1803") {
+		t.Fatalf("KVM missing = %v", err)
+	}
+	perm := ready
+	perm.KVM = host.KVMPermission
+	if err := pEn.CheckVirtualization(perm); err == nil || !strings.Contains(strings.ToLower(err.Error()), "permission") && !strings.Contains(err.Error(), "kvm") {
+		t.Fatalf("KVM permission = %v", err)
+	}
+	novirt := ready
+	novirt.KVM = host.KVMNoVirt
+	if err := pEn.CheckVirtualization(novirt); err == nil || strings.Contains(err.Error(), "WHPX") {
+		t.Fatalf("KVM no_virt = %v", err)
+	}
+}
+
 func TestIsRecoveryMarkerActive(t *testing.T) {
 	dir := t.TempDir()
 	if IsRecoveryMarkerActive(dir) {

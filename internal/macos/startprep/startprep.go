@@ -45,6 +45,42 @@ func New(cfg config.Config, log func(string)) (*Prep, error) {
 	return &Prep{Client: reims.NewClient(&cfg, *active), Runtime: *active, cfg: cfg, log: log}, nil
 }
 
+// CheckVirtualization refuses to start a VM when the host hypervisor is not
+// ready. Windows uses WHPX; Linux uses KVM. Linux must not fail with the
+// WHPX-unsupported message.
+func (p *Prep) CheckVirtualization(rep host.Report) error {
+	if kvmHost(rep) {
+		return p.checkKVM(rep)
+	}
+	return p.CheckWHPX(rep)
+}
+
+func kvmHost(rep host.Report) bool {
+	if rep.Capabilities.Provider == host.ProviderKVM {
+		return true
+	}
+	return rep.OS == "linux" && rep.Arch == "amd64"
+}
+
+func (p *Prep) checkKVM(rep host.Report) error {
+	state := rep.KVM
+	if state == "" {
+		state = host.ProbeKVM()
+	}
+	switch state {
+	case host.KVMReady:
+		return nil
+	case host.KVMMissing:
+		return fmt.Errorf("%s", i18n.T(p.cfg.Locale, "err.kvm_missing"))
+	case host.KVMPermission:
+		return fmt.Errorf("%s", i18n.T(p.cfg.Locale, "err.kvm_permission"))
+	case host.KVMNoVirt:
+		return fmt.Errorf("%s", i18n.T(p.cfg.Locale, "err.kvm_no_virt"))
+	default:
+		return fmt.Errorf("%s", i18n.T(p.cfg.Locale, "err.kvm_unsupported"))
+	}
+}
+
 // CheckWHPX refuses to start a VM when Windows Hypervisor Platform is not
 // ready. Without it QEMU aborts with "WHPX: No accelerator found, hr=00000000"
 // followed by "failed to initialize whpx: No space left on device" (-ENOSPC),
@@ -91,7 +127,7 @@ func (p *Prep) Prepare(ctx context.Context, name string, rep host.Report, cur *r
 	p.syncOfflineHelper(ctx, name, cur)
 	p.syncRecoveryBootPicker(ctx, name, cur)
 	p.ReplayGuestLang(ctx, cur.Directory)
-	if !p.SkipWHPXFallback {
+	if !p.SkipWHPXFallback && !kvmHost(rep) {
 		p.applyProbedWHPXCompat(ctx, name, rep, cur)
 	}
 	p.syncHostMemorySMBIOS(ctx, name, rep, cur)
