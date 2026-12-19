@@ -1,9 +1,9 @@
 import type { DriverSummary, InstallerKind, SettingProperty } from '../types'
 import { driverRunnerReady, isMacOSDriver, STAMBHA_DRIVER_ID, STAMBHA_RUNTIME_KIND } from './endpoints'
-import { hostCapabilities, type HostPlatform } from './hostCapabilities'
+import { hostCapabilities, needsPortableRuntime, type HostPlatform } from './hostCapabilities'
 
 export function needsRuntimeSetup(host: HostPlatform, hasRuntime: boolean): boolean {
-  return hostCapabilities(host).windows_runtime && !hasRuntime
+  return needsPortableRuntime(hostCapabilities(host)) && !hasRuntime
 }
 
 export function eligibleGuestDrivers(drivers: DriverSummary[], hasRuntime: boolean, hasStambha = false, host?: HostPlatform): DriverSummary[] {

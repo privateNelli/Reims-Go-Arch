@@ -1154,6 +1154,7 @@ export type I18nKey =
   | "setupRecommended"
   | "setupReuse"
   | "setupRuntimeDesc"
+  | "setupRuntimeDescLinux"
   | "setupRuntimeTitle"
   | "setupSystem"
   | "setupTitle"

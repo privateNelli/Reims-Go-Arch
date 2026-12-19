@@ -16,7 +16,7 @@ import '../i18n/domains/wizard.gen'
 import { I18nKey, t } from '../i18n'
 import { hasStambhaRuntime, STAMBHA_RUNTIME_KIND } from '../lib/endpoints'
 import { formatBytes, gpuCompatHint, gpuKey, gpuMetaLine, sameGPU } from '../lib/format'
-import { hostCapabilities } from '../lib/hostCapabilities'
+import { hostCapabilities, needsPortableRuntime, type HostCapabilities } from '../lib/hostCapabilities'
 import { getHostAdviceFlags } from '../lib/hostAdvice'
 import { describeHostWHPX, hasHypervisorBlockingWork } from '../lib/hypervisor'
 import { isDefaultRuntime, runtimePackages, sameRuntimeId } from '../lib/runtimeStatus'
@@ -46,6 +46,75 @@ interface EnvCheckItem {
   label: string
   value: string
   ok: boolean
+}
+
+function hostProviderLabel(caps: HostCapabilities, tr: (k: I18nKey) => string): string {
+  switch (caps.provider) {
+    case 'apple_vz':
+      return tr('appleVirtualizationTitle')
+    case 'whpx':
+      return tr('whpxTitle')
+    case 'kvm':
+    case 'none':
+      return tr('hostVirtualization')
+    default: {
+      const exhaustive: never = caps.provider
+      return exhaustive
+    }
+  }
+}
+
+function describeHostVirtualization(
+  locale: Locale,
+  host: AppState['host'],
+  caps: HostCapabilities,
+  hostReady: boolean,
+  tr: (k: I18nKey) => string,
+) {
+  switch (caps.provider) {
+    case 'whpx':
+      return describeHostWHPX(locale, host)
+    case 'apple_vz':
+      return {
+        short: tr(hostReady ? 'hostReady' : caps.runner === 'probing' ? 'hostProbing' : 'hostNeedsAction'),
+        hint: [tr('diagFindingNivfoldDesc'), host.apple_virtualization?.detail].filter(Boolean).join(' '),
+        tone: hostReady ? 'ok' as const : 'warn' as const,
+        canEnable: false,
+      }
+    case 'kvm':
+    case 'none': {
+      let short = tr('hostNeedsAction')
+      switch (caps.virtualization) {
+        case 'ready':
+          short = tr('hostReady')
+          break
+        case 'probing':
+          short = tr('hostProbing')
+          break
+        case 'unsupported':
+          short = tr('whpxUnsupportedShort')
+          break
+        case 'not_ready':
+        case 'failed':
+        case 'authorization_required':
+          break
+        default: {
+          const exhaustive: never = caps.virtualization
+          return exhaustive
+        }
+      }
+      return {
+        short,
+        hint: '',
+        tone: caps.virtualization === 'ready' ? 'ok' as const : 'warn' as const,
+        canEnable: false,
+      }
+    }
+    default: {
+      const exhaustive: never = caps.provider
+      return exhaustive
+    }
+  }
 }
 
 export const HostView: React.FC<Props> = ({
@@ -84,13 +153,9 @@ export const HostView: React.FC<Props> = ({
 
   const caps = hostCapabilities(host)
   const nativeHost = caps.provider === 'apple_vz'
-  const providerLabel = tr(nativeHost ? 'appleVirtualizationTitle' : caps.provider === 'whpx' ? 'whpxTitle' : 'hostVirtualization')
-  const virtualization = caps.provider === 'whpx' ? describeHostWHPX(locale, host) : {
-    short: tr(hostReady ? 'hostReady' : caps.runner === 'probing' ? 'hostProbing' : 'hostNeedsAction'),
-    hint: [tr('diagFindingNivfoldDesc'), host.apple_virtualization?.detail].filter(Boolean).join(' '),
-    tone: hostReady ? 'ok' : 'warn',
-    canEnable: false,
-  }
+  const portableRuntime = needsPortableRuntime(caps)
+  const providerLabel = hostProviderLabel(caps, tr)
+  const virtualization = describeHostVirtualization(locale, host, caps, hostReady, tr)
   const [rechecking, setRechecking] = useState(false)
   const recheck = async () => {
     setRechecking(true)
@@ -202,7 +267,7 @@ export const HostView: React.FC<Props> = ({
 
   // Compute dynamic environment checks instead of static "healthy" badge
   const armReady = hasStambhaRuntime(runtimes)
-  const hasUsableRuntime = !caps.windows_runtime || Boolean(state.active_runtime) || armReady
+  const hasUsableRuntime = !portableRuntime || Boolean(state.active_runtime) || armReady
   const checks: EnvCheckItem[] = [
     {
       id: 'virt',
@@ -214,7 +279,7 @@ export const HostView: React.FC<Props> = ({
   if (nativeHost) {
     checks.push({ id: 'runner', label: 'Nivfold', value: virtualization.short, ok: caps.runner === 'ready' })
   }
-  if (caps.windows_runtime) {
+  if (portableRuntime) {
     checks.push({
       id: 'runtime',
       label: tr('hostRuntime'),
@@ -256,7 +321,7 @@ export const HostView: React.FC<Props> = ({
   const envParts: string[] = []
   if (virtualization.tone === 'ok') envParts.push(providerLabel)
   if (nativeHost && caps.runner === 'ready') envParts.push('Nivfold')
-  if (caps.windows_runtime && state.active_runtime?.commit) envParts.push(state.active_runtime.commit.slice(0, 10))
+  if (portableRuntime && state.active_runtime?.commit) envParts.push(state.active_runtime.commit.slice(0, 10))
   if (caps.windows_runtime && armReady) envParts.push(tr('armRuntimeLabel'))
   if (host.recommended_gpu?.name) envParts.push(host.recommended_gpu.name)
   if (host.p_core_count > 0 && host.e_core_count > 0) envParts.push(`${host.p_core_count}P+${host.e_core_count}E`)
@@ -276,7 +341,7 @@ export const HostView: React.FC<Props> = ({
     <IconButton label={tr('runtimeDelete')} icon={<Trash size={15} />} disabled={!!removing} onClick={() => setConfirmDelete(ref)} />
   )
 
-  const runtimeSection = caps.windows_runtime ? (
+  const runtimeSection = portableRuntime ? (
     <section className="section">
       <div className="section-title">
         <span>{tr('hostRuntime')}</span>
@@ -326,8 +391,8 @@ export const HostView: React.FC<Props> = ({
           </details>
         )}
       </section>
-      <ArmRuntime locale={locale} installed={runtimes ?? []} onImport={importRuntime} importing={importing}
-        onError={onError} deleteControl={deleteControl} />
+      {caps.windows_runtime && <ArmRuntime locale={locale} installed={runtimes ?? []} onImport={importRuntime} importing={importing}
+        onError={onError} deleteControl={deleteControl} />}
     </section>
   ) : null
 

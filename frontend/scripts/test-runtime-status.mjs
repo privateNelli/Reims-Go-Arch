@@ -125,7 +125,16 @@ test('setup and host keep both architecture sections independent before and afte
     assert.match(setup, /Online install/)
     assert.match(setup, />Done</)
     assert.match(setup, /ARM Preview/)
+    assert.match(setup, /Windows Hypervisor Platform/)
     assert.doesNotMatch(setup, /Current runtime|>Activate</)
+    const linuxSetup = render('setup', {
+      ...state,
+      host: { os: 'linux', arch: 'amd64', total_ram_gb: 16, avail_ram_gb: 12, free_disk_gb: 100 },
+      runtimes: [],
+    })
+    assert.match(linuxSetup, /Online install/)
+    assert.match(linuxSetup, /Virtualization/)
+    assert.doesNotMatch(linuxSetup, /Windows Hypervisor Platform|Enable WHPX|ARM64 runtime|Get ARM64 runtime/)
     const host = render('host', state)
     assert.match(host, /Online install/)
     assert.match(host, /ARM Preview/)
