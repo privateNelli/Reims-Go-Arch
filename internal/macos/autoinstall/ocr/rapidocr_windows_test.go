@@ -135,7 +135,7 @@ func buildMinimalPE64WithImport(importDLL string) []byte {
 
 	// OptionalHeader64
 	opt := 0x98
-	binary.LittleEndian.PutUint16(buf[opt:opt+2], 0x20b) // PE32+
+	binary.LittleEndian.PutUint16(buf[opt:opt+2], 0x20b)    // PE32+
 	binary.LittleEndian.PutUint32(buf[opt+108:opt+112], 16) // NumberOfRvaAndSizes
 	// DataDirectory[1] = Import Table: RVA=0x1000, Size=40
 	if importDLL != "" {

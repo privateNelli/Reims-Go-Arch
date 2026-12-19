@@ -383,8 +383,8 @@ func ImportOfflineBundle(zipPath, dataDir, expectedSHA256 string) (string, error
 	defer os.RemoveAll(stageDir)
 
 	allowedFiles := map[string]bool{
-		"RapidOcrOnnx.dll":                    true,
-		"onnxruntime.dll":                     true,
+		rapidOCRLibraryName():                 true,
+		rapidOCRRuntimeLibraryName():          true,
 		"ch_PP-OCRv4_det_infer.onnx":          true,
 		"ch_ppocr_mobile_v2.0_cls_infer.onnx": true,
 		"ch_PP-OCRv4_rec_infer.onnx":          true,
@@ -420,14 +420,14 @@ func ImportOfflineBundle(zipPath, dataDir, expectedSHA256 string) (string, error
 		return "", err
 	}
 
-	for _, req := range []string{"RapidOcrOnnx.dll", "ch_PP-OCRv4_det_infer.onnx", "ch_PP-OCRv4_rec_infer.onnx", "ppocr_keys_v1.txt"} {
+	for _, req := range []string{rapidOCRLibraryName(), "ch_PP-OCRv4_det_infer.onnx", "ch_PP-OCRv4_rec_infer.onnx", "ppocr_keys_v1.txt"} {
 		if st, err := os.Stat(filepath.Join(stageDir, req)); err != nil || st.Size() == 0 {
 			return "", fmt.Errorf("offline bundle missing required file %s", req)
 		}
 	}
-	if dllImportsLibrary(filepath.Join(stageDir, "RapidOcrOnnx.dll"), "onnxruntime.dll") {
-		if st, err := os.Stat(filepath.Join(stageDir, "onnxruntime.dll")); err != nil || st.Size() == 0 {
-			return "", errors.New("offline bundle missing required dependency onnxruntime.dll for RapidOcrOnnx.dll")
+	if rapidOCRNeedsRuntimeLibrary(filepath.Join(stageDir, rapidOCRLibraryName())) {
+		if st, err := os.Stat(filepath.Join(stageDir, rapidOCRRuntimeLibraryName())); err != nil || st.Size() == 0 {
+			return "", fmt.Errorf("offline bundle missing required dependency %s for %s", rapidOCRRuntimeLibraryName(), rapidOCRLibraryName())
 		}
 	}
 

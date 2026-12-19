@@ -3,6 +3,7 @@ package ocr
 import (
 	"context"
 	"image"
+	"runtime"
 	"strings"
 )
 
@@ -192,6 +193,9 @@ type ErrLanguagePackMissing struct {
 func (e ErrLanguagePackMissing) Error() string {
 	if HasPinnedDefaultRapidOCRAssets() {
 		return "local OCR language pack missing for " + e.Required + " (install RapidOCR ONNX fallback)"
+	}
+	if runtime.GOOS != "windows" {
+		return "local OCR language pack missing for " + e.Required + " (import an offline RapidOCR ONNX bundle)"
 	}
 	return "local OCR language pack missing for " + e.Required + " (install the Windows OCR language pack or import an offline RapidOCR ONNX bundle)"
 }

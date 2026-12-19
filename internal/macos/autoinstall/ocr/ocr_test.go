@@ -94,8 +94,8 @@ func TestImportOfflineBundleEnforcesSHA256AndZipSlip(t *testing.T) {
 	}
 
 	rawZip, sumHex := makeZip(map[string]string{
-		"bundle/RapidOcrOnnx.dll":                    "dll",
-		"bundle/onnxruntime.dll":                     "ort",
+		"bundle/" + rapidOCRLibraryName():            "dll",
+		"bundle/" + rapidOCRRuntimeLibraryName():     "ort",
 		"bundle/ch_PP-OCRv4_det_infer.onnx":          "det",
 		"bundle/ch_ppocr_mobile_v2.0_cls_infer.onnx": "cls",
 		"bundle/ch_PP-OCRv4_rec_infer.onnx":          "rec",
@@ -122,7 +122,7 @@ func TestImportOfflineBundleEnforcesSHA256AndZipSlip(t *testing.T) {
 	// Re-importing a replacement bundle WITHOUT optional onnxruntime.dll / cls model
 	// must prune stale files from the previous import so manifest verification still passes.
 	slimZip, slimHash := makeZip(map[string]string{
-		"slim/RapidOcrOnnx.dll":           "static-dll",
+		"slim/" + rapidOCRLibraryName():   "static-dll",
 		"slim/ch_PP-OCRv4_det_infer.onnx": "det2",
 		"slim/ch_PP-OCRv4_rec_infer.onnx": "rec2",
 		"slim/ppocr_keys_v1.txt":          "a\n",
@@ -137,21 +137,21 @@ func TestImportOfflineBundleEnforcesSHA256AndZipSlip(t *testing.T) {
 	if !IsRapidOCRInstalled(dataDir) {
 		t.Fatal("IsRapidOCRInstalled returned false after re-importing bundle without optional files")
 	}
-	if _, err := os.Stat(filepath.Join(dataDir, "ocr", "onnxruntime.dll")); !os.IsNotExist(err) {
-		t.Fatalf("expected stale onnxruntime.dll pruned on re-import, stat err=%v", err)
+	if _, err := os.Stat(filepath.Join(dataDir, "ocr", rapidOCRRuntimeLibraryName())); !os.IsNotExist(err) {
+		t.Fatalf("expected stale %s pruned on re-import, stat err=%v", rapidOCRRuntimeLibraryName(), err)
 	}
 
-	// Tampering with RapidOcrOnnx.dll after import must fail manifest verification before load.
-	if err := os.WriteFile(filepath.Join(dataDir, "ocr", "RapidOcrOnnx.dll"), []byte("tampered-dll"), 0o644); err != nil {
+	// Tampering with the OCR library after import must fail manifest verification before load.
+	if err := os.WriteFile(filepath.Join(dataDir, "ocr", rapidOCRLibraryName()), []byte("tampered-dll"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if IsRapidOCRInstalled(dataDir) {
-		t.Fatal("IsRapidOCRInstalled must reject tampered RapidOcrOnnx.dll")
+		t.Fatal("IsRapidOCRInstalled must reject a tampered RapidOCR library")
 	}
 
 	// Duplicate whitelisted basename across different subdirectories must be rejected.
 	dupZip, dupHash := makeZip(map[string]string{
-		"a/RapidOcrOnnx.dll":           "dll",
+		"a/" + rapidOCRLibraryName():   "dll",
 		"a/ch_PP-OCRv4_det_infer.onnx": "det",
 		"a/ch_PP-OCRv4_rec_infer.onnx": "rec",
 		"a/ppocr_keys_v1.txt":          "first\n",
@@ -168,7 +168,7 @@ func TestImportOfflineBundleEnforcesSHA256AndZipSlip(t *testing.T) {
 	// Zip-slip entry rejected.
 	badZip, badHash := makeZip(map[string]string{
 		"../evil.dll":                "bad",
-		"RapidOcrOnnx.dll":           "dll",
+		rapidOCRLibraryName():        "dll",
 		"ch_PP-OCRv4_det_infer.onnx": "det",
 		"ch_PP-OCRv4_rec_infer.onnx": "rec",
 		"ppocr_keys_v1.txt":          "a\n",
@@ -224,7 +224,7 @@ func TestHasPinnedDefaultRapidOCRAssetsAndOpenNilInterface(t *testing.T) {
 	payload := []byte("not-a-valid-dll")
 	sum := sha256.Sum256(payload)
 	sumHex := hex.EncodeToString(sum[:])
-	for _, name := range []string{"RapidOcrOnnx.dll", "ch_PP-OCRv4_det_infer.onnx", "ch_PP-OCRv4_rec_infer.onnx", "ppocr_keys_v1.txt"} {
+	for _, name := range []string{rapidOCRLibraryName(), "ch_PP-OCRv4_det_infer.onnx", "ch_PP-OCRv4_rec_infer.onnx", "ppocr_keys_v1.txt"} {
 		if err := os.WriteFile(filepath.Join(ocrDir, name), payload, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -236,7 +236,7 @@ func TestHasPinnedDefaultRapidOCRAssetsAndOpenNilInterface(t *testing.T) {
 	eng, _, err := Open("en-US:0", dataDir, "rapidocr")
 	if err == nil {
 		_ = eng.Close()
-		t.Fatal("expected Open with invalid RapidOcrOnnx.dll to fail")
+		t.Fatal("expected Open with an invalid RapidOCR library to fail")
 	}
 	if eng != nil {
 		t.Fatalf("expected untyped nil Engine interface on error, got %T (%v)", eng, eng)
@@ -245,10 +245,12 @@ func TestHasPinnedDefaultRapidOCRAssetsAndOpenNilInterface(t *testing.T) {
 
 type stubOCREngine struct{ name string }
 
-func (s *stubOCREngine) Name() string                                      { return s.name }
-func (s *stubOCREngine) MaxDimension() int                                 { return 2048 }
-func (s *stubOCREngine) Recognize(context.Context, image.Image) (Result, error) { return Result{Backend: s.name}, nil }
-func (s *stubOCREngine) Close() error                                      { return nil }
+func (s *stubOCREngine) Name() string      { return s.name }
+func (s *stubOCREngine) MaxDimension() int { return 2048 }
+func (s *stubOCREngine) Recognize(context.Context, image.Image) (Result, error) {
+	return Result{Backend: s.name}, nil
+}
+func (s *stubOCREngine) Close() error { return nil }
 
 func TestOpenFallsBackToRapidOCRWhenWinOCRInitFails(t *testing.T) {
 	// Stage attested RapidOCR files so Probe sees RapidOCRInstalled=true.
@@ -261,7 +263,7 @@ func TestOpenFallsBackToRapidOCRWhenWinOCRInitFails(t *testing.T) {
 	payload := []byte("stub-file")
 	sum := sha256.Sum256(payload)
 	sumHex := hex.EncodeToString(sum[:])
-	for _, name := range []string{"RapidOcrOnnx.dll", "ch_PP-OCRv4_det_infer.onnx", "ch_PP-OCRv4_rec_infer.onnx", "ppocr_keys_v1.txt"} {
+	for _, name := range []string{rapidOCRLibraryName(), "ch_PP-OCRv4_det_infer.onnx", "ch_PP-OCRv4_rec_infer.onnx", "ppocr_keys_v1.txt"} {
 		if err := os.WriteFile(filepath.Join(ocrDir, name), payload, 0o644); err != nil {
 			t.Fatal(err)
 		}
