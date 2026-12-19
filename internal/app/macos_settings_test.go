@@ -71,6 +71,17 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 	}
+	if os.Getenv("XDG_CONFIG_HOME") == "" {
+		dir, err := os.MkdirTemp("", "reims-app-xdg-")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		_ = os.Setenv("XDG_CONFIG_HOME", dir)
+		code := m.Run()
+		_ = os.RemoveAll(dir)
+		os.Exit(code)
+	}
 	os.Exit(m.Run())
 }
 

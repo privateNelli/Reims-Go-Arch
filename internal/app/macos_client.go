@@ -398,6 +398,9 @@ func (a *App) GetVMNetworkPlan(name, mode, uplink string) (result VMNetworkPlan,
 	ctx, cancel := context.WithTimeout(a.baseCtx(), 30*time.Second)
 	defer cancel()
 	if mode == "bridge" {
+		if err := packetbridge.Available(); err != nil {
+			return result, err
+		}
 		adapters, err := packetbridge.ListAdapters(ctx)
 		if err != nil {
 			return result, err

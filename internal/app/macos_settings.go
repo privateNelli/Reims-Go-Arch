@@ -370,8 +370,13 @@ func (a *App) applyVMNetwork(parent context.Context, name, mode, uplink string) 
 	if mode != "off" && mode != "nat" && mode != "bridge" {
 		return VMNetworkSettings{}, networkmsg.Error("mode_invalid", nil)
 	}
-	if mode == "bridge" && !a.npcapPluginEnabled() {
-		return VMNetworkSettings{}, networkmsg.Error("plugin_disabled", nil)
+	if mode == "bridge" {
+		if err := packetbridge.Available(); err != nil {
+			return VMNetworkSettings{}, err
+		}
+		if !a.npcapPluginEnabled() {
+			return VMNetworkSettings{}, networkmsg.Error("plugin_disabled", nil)
+		}
 	}
 	unlock := a.lockVMNetwork(name)
 	defer unlock()
