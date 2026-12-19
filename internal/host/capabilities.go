@@ -10,6 +10,7 @@ import (
 const (
 	ProviderApple         = "apple_vz"
 	ProviderWHPX          = "whpx"
+	ProviderKVM           = "kvm"
 	Unsupported           = "unsupported"
 	NotReady              = "not_ready"
 	Probing               = "probing"
@@ -34,10 +35,12 @@ type Capabilities struct {
 	RawDisk             bool   `json:"raw_disk"`
 	Vulkan              bool   `json:"vulkan"`
 	WindowsRuntime      bool   `json:"windows_runtime"`
+	PortableRuntime     bool   `json:"portable_runtime"`
 	ProcessorScheduling bool   `json:"processor_scheduling"`
 	HostedIPSW          bool   `json:"hosted_ipsw"`
 	Tray                bool   `json:"tray"`
 	FullscreenHotkey    bool   `json:"fullscreen_hotkey"`
+	PacketUplink        bool   `json:"packet_uplink"`
 }
 
 func Platform() Capabilities {
@@ -68,10 +71,17 @@ func platform(os, arch string) Capabilities {
 		c.CPUAffinity, c.PerformanceCores, c.Defender = true, true, true
 		c.RawDisk, c.Vulkan = true, true
 		c.ProcessorScheduling, c.Tray, c.FullscreenHotkey = true, true, true
+		c.PacketUplink = true
 	case "darwin":
 		c.NativeMenu, c.Update, c.Credentials = true, "manual", "keychain"
 		if arch == "arm64" {
 			c.Provider, c.Virtualization, c.Runner = ProviderApple, Probing, Probing
+		}
+	case "linux":
+		if arch == "amd64" {
+			c.Provider = ProviderKVM
+			c.Virtualization, c.Runner = Probing, Probing
+			c.Update, c.NativeMenu, c.Vulkan, c.PortableRuntime = "manual", true, true, true
 		}
 	}
 	return c
@@ -110,6 +120,19 @@ func (r *Report) SetVirtualization(status *AppleVirtualizationStatus) {
 				c.Runner = Failed
 			}
 			c.Virtualization = c.Runner
+		}
+	case ProviderKVM:
+		if c.Virtualization == Unsupported {
+			r.KVM = KVMUnsupported
+			break
+		}
+		switch r.KVM {
+		case KVMReady:
+			c.Virtualization, c.Runner = Ready, Ready
+		case KVMProbing, "":
+			c.Virtualization, c.Runner = Probing, Probing
+		default:
+			c.Virtualization, c.Runner = NotReady, NotReady
 		}
 	}
 	r.Capabilities = c
