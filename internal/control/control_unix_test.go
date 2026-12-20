@@ -30,8 +30,12 @@ func TestUnixControlSocketPathUsesUserConfigDir(t *testing.T) {
 	cfgHome := shortConfigHome(t)
 	t.Setenv("XDG_CONFIG_HOME", cfgHome)
 	t.Setenv("HOME", cfgHome)
+	cfgDir, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := PipeName()
-	wantDir := filepath.Join(cfgHome, "reims-go")
+	wantDir := filepath.Join(cfgDir, "reims-go")
 	if filepath.Dir(path) != wantDir {
 		t.Fatalf("socket dir = %q, want %q (len=%d)", filepath.Dir(path), wantDir, len(path))
 	}
