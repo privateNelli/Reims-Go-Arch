@@ -135,6 +135,9 @@ func TestReadOnlyFolderSkipsCaptureProbe(t *testing.T) {
 	if err := os.WriteFile(active.ReimsCtlPath(), binary, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(active.ReimsCtlPath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	marker := filepath.Join(t.TempDir(), "capture-probed")
 	t.Setenv("REIMS_TEST_READ_ONLY_CAPTURE_MARKER", marker)
 	output, err := exec.CommandContext(t.Context(), active.ReimsCtlPath(), "set", "--help").CombinedOutput()

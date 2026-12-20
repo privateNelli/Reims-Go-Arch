@@ -3,6 +3,7 @@ package ocr
 import (
 	"context"
 	"image"
+	"runtime"
 	"strings"
 )
 
@@ -104,7 +105,8 @@ func Probe(guestLang, dataDir, preferredBackend string) ProbeReport {
 	langs, maxDim, winErr := ListWinOCRLanguages()
 	winOK := winErr == nil && len(langs) > 0
 	_, winSupports := LanguageListSupports(langs, req)
-	rapidOK := IsRapidOCRInstalled(dataDir)
+	rapidInstalled := IsRapidOCRInstalled(dataDir)
+	rapidOK := rapidInstalled && rapidOCRLoaderSupported()
 
 	rep := ProbeReport{
 		GuestLang:            guestLang,
@@ -113,7 +115,7 @@ func Probe(guestLang, dataDir, preferredBackend string) ProbeReport {
 		WinOCRLanguages:      langs,
 		WinOCRMaxDimension:   maxDim,
 		WinOCRSupportsTarget: winOK && winSupports,
-		RapidOCRInstalled:    rapidOK,
+		RapidOCRInstalled:    rapidInstalled,
 	}
 
 	pref := strings.ToLower(strings.TrimSpace(preferredBackend))
@@ -162,7 +164,7 @@ func Open(guestLang, dataDir, preferredBackend string) (Engine, ProbeReport, err
 		tag, _ := LanguageListSupports(rep.WinOCRLanguages, rep.RequiredLanguage)
 		eng, err := openWinOCREngine(tag)
 		if err != nil {
-			if rep.RapidOCRInstalled {
+			if rep.RapidOCRInstalled && rapidOCRLoaderSupported() {
 				if rapidEng, rapidErr := openRapidOCREngine(dataDir); rapidErr == nil {
 					rep.ActiveBackend = "rapidocr"
 					return rapidEng, rep, nil
@@ -192,6 +194,9 @@ type ErrLanguagePackMissing struct {
 func (e ErrLanguagePackMissing) Error() string {
 	if HasPinnedDefaultRapidOCRAssets() {
 		return "local OCR language pack missing for " + e.Required + " (install RapidOCR ONNX fallback)"
+	}
+	if runtime.GOOS != "windows" {
+		return "local OCR language pack missing for " + e.Required + " (import an offline RapidOCR ONNX bundle)"
 	}
 	return "local OCR language pack missing for " + e.Required + " (install the Windows OCR language pack or import an offline RapidOCR ONNX bundle)"
 }

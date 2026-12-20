@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -34,13 +35,21 @@ type DataRootCheck struct {
 	Error     string  `json:"error,omitempty"`
 }
 
-// SuggestDataRoots offers <drive>\Data\reims-go on each fixed drive, the
-// non-system drive with the most free space first.
+// SuggestDataRoots offers a data folder on each usable volume, the
+// non-system drive with the most free space first. Windows keeps
+// <drive>\Data\reims-go; Linux and other Unix hosts use reims-go-data
+// under the home directory or the mount root.
 func SuggestDataRoots() []DataRootChoice {
 	var out []DataRootChoice
+	seen := map[string]bool{}
 	for _, d := range host.ListDrives() {
+		path := suggestedDataRoot(d)
+		if path == "" || seen[path] || !dataRootSuggestionWritable(path) {
+			continue
+		}
+		seen[path] = true
 		out = append(out, DataRootChoice{
-			Path:     filepath.Join(d.Root, "Data", "reims-go"),
+			Path:     path,
 			FreeGB:   d.FreeGB,
 			System:   d.System,
 			External: d.External,
@@ -77,12 +86,7 @@ func CheckDataRoot(dir string, loc i18n.Locale) DataRootCheck {
 	}
 	c.FreeGB, _ = host.FreeGB(existingAncestor(dir))
 	c.System = isSystemVolume(dir)
-	vol := strings.ToUpper(filepath.VolumeName(dir))
-	for _, d := range host.ListDrives() {
-		if len(d.Root) >= 2 && strings.EqualFold(d.Root[:2], vol) {
-			c.External = d.External
-		}
-	}
+	c.External = dataRootExternal(dir)
 	if _, err := os.Stat(filepath.Join(dir, "reims-go.json")); err == nil {
 		c.HasConfig = true
 	}
@@ -152,6 +156,10 @@ func LockDataRootSelections(ctx context.Context, source, target string) (func(),
 	}, nil
 }
 
+func dataRootSuggestionWritable(dir string) bool {
+	return CheckWritable(existingAncestor(dir)) == nil
+}
+
 func existingAncestor(dir string) string {
 	for d := dir; ; d = filepath.Dir(d) {
 		if _, err := os.Stat(d); err == nil {
@@ -163,7 +171,57 @@ func existingAncestor(dir string) string {
 	}
 }
 
+func suggestedDataRoot(d host.Drive) string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(d.Root, "Data", "reims-go")
+	}
+	home, err := os.UserHomeDir()
+	if err == nil && home != "" && (d.System || pathOnMount(home, d.Root)) {
+		return filepath.Join(home, "reims-go-data")
+	}
+	if d.Root == "" {
+		return ""
+	}
+	return filepath.Join(d.Root, "reims-go-data")
+}
+
+func dataRootExternal(dir string) bool {
+	if runtime.GOOS == "windows" {
+		vol := strings.ToUpper(filepath.VolumeName(dir))
+		for _, d := range host.ListDrives() {
+			if len(d.Root) >= 2 && strings.EqualFold(d.Root[:2], vol) {
+				return d.External
+			}
+		}
+		return false
+	}
+	best := ""
+	external := false
+	for _, d := range host.ListDrives() {
+		if pathOnMount(dir, d.Root) && len(d.Root) >= len(best) {
+			best = d.Root
+			external = d.External
+		}
+	}
+	return external
+}
+
+func pathOnMount(path, mount string) bool {
+	if mount == "" {
+		return false
+	}
+	cleanPath := filepath.Clean(path)
+	cleanMount := filepath.Clean(mount)
+	if cleanMount == string(filepath.Separator) {
+		return filepath.IsAbs(cleanPath)
+	}
+	return cleanPath == cleanMount || strings.HasPrefix(cleanPath, cleanMount+string(filepath.Separator))
+}
+
 func isSystemVolume(dir string) bool {
+	if runtime.GOOS != "windows" {
+		return unixSystemVolume(dir)
+	}
 	sys := os.Getenv("SystemDrive")
 	vol := filepath.VolumeName(dir)
 	return sys != "" && vol != "" && strings.EqualFold(sys, vol)

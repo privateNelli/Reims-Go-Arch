@@ -3,7 +3,7 @@ import test from 'node:test'
 import { loadTestModule } from './load-test-module.mjs'
 
 const {
-  hostCapabilities, hostIsReady, getHostAdviceFlags, needsRuntimeSetup, eligibleGuestDrivers,
+  hostCapabilities, hostIsReady, needsPortableRuntime, usesMacApplicationMenu, getHostAdviceFlags, needsRuntimeSetup, eligibleGuestDrivers,
   shortcut, isShortcut, buildTitleMenus, vmFeatures, editableDriverSettings, updatePhase, visibleRelease,
 } = await loadTestModule(`
   import './i18n/domains/core.gen'
@@ -20,8 +20,10 @@ const {
 
 const mac = { os: 'darwin', arch: 'arm64', apple_virtualization: { ready: true } }
 const win = { os: 'windows', arch: 'amd64', whpx: 'ready' }
+const linux = { os: 'linux', arch: 'amd64' }
 const winCaps = hostCapabilities(win)
 const macCaps = hostCapabilities(mac)
+const linuxCaps = hostCapabilities(linux)
 
 test('Windows on ARM skips x64 runtime setup and keeps third-party drivers available', () => {
   const host = { ...win, arch: 'arm64', whpx: 'missing' }
@@ -41,7 +43,7 @@ test('legacy reports use compatible defaults and capabilities override OS hints'
   assert.equal(hostIsReady(macCaps, false), true)
   assert.equal(needsRuntimeSetup({ ...win, capabilities: macCaps }, false), false)
   for (const key of ['performance_cores', 'hypervisor_boot', 'cpu_affinity', 'defender', 'processor_scheduling',
-    'tray', 'fullscreen_hotkey', 'windows_runtime', 'raw_disk', 'hosted_ipsw', 'vulkan']) {
+    'tray', 'fullscreen_hotkey', 'windows_runtime', 'raw_disk', 'hosted_ipsw', 'vulkan', 'packet_uplink']) {
     assert.equal(winCaps[key], true, key)
     assert.equal(macCaps[key], false, key)
   }
@@ -49,6 +51,39 @@ test('legacy reports use compatible defaults and capabilities override OS hints'
   assert.equal(winCaps.update, 'automatic')
   assert.equal(macCaps.update, 'manual')
   assert.equal(macCaps.native_menu, true)
+  assert.equal(needsPortableRuntime(winCaps), true)
+  assert.equal(needsPortableRuntime(macCaps), false)
+  assert.equal(usesMacApplicationMenu(mac, macCaps), true)
+  assert.equal(usesMacApplicationMenu(win, winCaps), false)
+})
+
+test('Linux x64 uses KVM portable-runtime capabilities and needs virtualization plus a runtime', () => {
+  assert.equal(linuxCaps.provider, 'kvm')
+  assert.equal(linuxCaps.virtualization, 'probing')
+  assert.equal(linuxCaps.portable_runtime, true)
+  assert.equal(linuxCaps.windows_runtime, false)
+  assert.equal(linuxCaps.update, 'manual')
+  assert.equal(linuxCaps.native_menu, true)
+  assert.equal(linuxCaps.tray, false)
+  assert.equal(linuxCaps.fullscreen_hotkey, false)
+  assert.equal(linuxCaps.packet_uplink, false)
+  assert.equal(winCaps.packet_uplink, true)
+  assert.equal(linuxCaps.hypervisor_boot, false)
+  assert.equal(needsRuntimeSetup(linux, false), true)
+  assert.equal(needsRuntimeSetup(linux, true), false)
+  assert.equal(hostIsReady(linuxCaps, true), false)
+  assert.equal(hostIsReady({ ...linuxCaps, virtualization: 'ready' }, false), false)
+  assert.equal(hostIsReady({ ...linuxCaps, virtualization: 'ready' }, true), true)
+  assert.equal(usesMacApplicationMenu(linux, linuxCaps), false)
+  assert.equal(hostCapabilities({ os: 'linux', arch: 'arm64' }).provider, 'none')
+  assert.equal(needsRuntimeSetup({ os: 'linux', arch: 'arm64' }, false), false)
+  const reported = hostCapabilities({
+    ...linux,
+    capabilities: { ...linuxCaps, portable_runtime: undefined, virtualization: 'ready' },
+  })
+  assert.equal(reported.portable_runtime, true)
+  assert.deepEqual(getHostAdviceFlags({ host: { ...linux, capabilities: { ...linuxCaps, virtualization: 'not_ready' } } }, false).virtualization, true)
+  assert.deepEqual(getHostAdviceFlags({ host: { ...linux, capabilities: { ...linuxCaps, virtualization: 'ready' } } }, true).virtualization, false)
 })
 
 test('host advice and wizard recover together without hiding external plugins', () => {

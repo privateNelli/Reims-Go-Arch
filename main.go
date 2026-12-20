@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/Nwflower/reims-go/internal/app"
@@ -82,6 +83,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	if err := requireWebKitHelpers(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	firstRun := os.Getenv("REIMS_GO_FIRST_RUN") == "1"
 	releaseStartup := func() {}
 	if !firstRun && !launch.TakeoverRelaunch && selfupdate.Supported() == nil {
@@ -108,6 +113,25 @@ func main() {
 	}
 	app.RegisterLicenseTexts(licenseText, noticeText)
 	desktopApp, hooks := app.New(trayIconPNG, launch)
+	var windowsOptions *windows.Options
+	if runtime.GOOS == "windows" {
+		windowsOptions = &windows.Options{
+			Theme:                windows.Dark,
+			WebviewIsTransparent: false,
+			WindowIsTranslucent:  false,
+			// Disable WebView2's GPU process: Reims-Go's desktop UI is a lightweight
+			// control panel, and software compositing avoids WebView2 GPU process crashes,
+			// DXGI surface loss on sleep/resume, and VRAM/TDR contention with reims-vgpu.
+			WebviewGpuIsDisabled: true,
+			OnSuspend:            hooks.OnSuspend,
+			OnResume:             hooks.OnResume,
+			CustomTheme: &windows.ThemeSettings{
+				DarkModeTitleBar:  windows.RGB(28, 28, 30),
+				DarkModeTitleText: windows.RGB(245, 245, 247),
+				DarkModeBorder:    windows.RGB(58, 58, 62),
+			},
+		}
+	}
 	// A simulated first launch must open its own window even when an installed
 	// instance is already running. The test mode requires a separate location file.
 	instanceLock := &options.SingleInstanceLock{
@@ -127,7 +151,8 @@ func main() {
 		MinHeight:          640,
 		// macOS extends content behind a titled native window; a frameless
 		// window would also remove the system traffic-light controls.
-		Frameless: !facilities.NativeMenu,
+		// Linux keeps the native title bar so the window is not frameless.
+		Frameless: !facilities.NativeMenu && runtime.GOOS != "linux",
 		Mac: &mac.Options{
 			TitleBar: mac.TitleBarHidden(),
 		},
@@ -142,22 +167,7 @@ func main() {
 			Handler: desktopApp.PluginAssetHandler(),
 		},
 		BackgroundColour: &options.RGBA{R: 28, G: 28, B: 30, A: 255},
-		Windows: &windows.Options{
-			Theme:                windows.Dark,
-			WebviewIsTransparent: false,
-			WindowIsTranslucent:  false,
-			// Disable WebView2's GPU process: Reims-Go's desktop UI is a lightweight
-			// control panel, and software compositing avoids WebView2 GPU process crashes,
-			// DXGI surface loss on sleep/resume, and VRAM/TDR contention with reims-vgpu.
-			WebviewGpuIsDisabled: true,
-			OnSuspend:            hooks.OnSuspend,
-			OnResume:             hooks.OnResume,
-			CustomTheme: &windows.ThemeSettings{
-				DarkModeTitleBar:  windows.RGB(28, 28, 30),
-				DarkModeTitleText: windows.RGB(245, 245, 247),
-				DarkModeBorder:    windows.RGB(58, 58, 62),
-			},
-		},
+		Windows:          windowsOptions,
 		OnStartup: func(ctx context.Context) {
 			if err := host.GuardDialogFocus(); err != nil {
 				fmt.Fprintln(os.Stderr, err)

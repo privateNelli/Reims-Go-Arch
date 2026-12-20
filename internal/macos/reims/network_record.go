@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/Nwflower/reims-go/pkg/atomicfile"
@@ -145,6 +146,11 @@ func VMUnixSocketPath(vmDir, tmpDir, vmName, fileName string) string {
 		cand := filepath.Join(cacheDir, "reims-go", "s", name)
 		if len(cand) <= 100 {
 			return cand
+		}
+	}
+	if runtime.GOOS != "windows" {
+		if short := filepath.Join("/tmp", "reims-go", "s", name); len(short) <= 100 {
+			return short
 		}
 	}
 	if tmpDir != "" {

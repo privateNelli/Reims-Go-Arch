@@ -29,7 +29,7 @@ func TestHostCapabilities(t *testing.T) {
 	win := Report{OS: "windows", Arch: "amd64", WHPX: WHPXMissing}
 	win.SetVirtualization(nil)
 	c := win.Capabilities
-	if c.Provider != ProviderWHPX || c.Virtualization != NotReady || !c.CPUAffinity || !c.PerformanceCores || !c.HypervisorBoot || !c.Defender || !c.WindowsRuntime || !c.RawDisk || !c.Vulkan || c.Update != "automatic" || c.Credentials != "dpapi" {
+	if c.Provider != ProviderWHPX || c.Virtualization != NotReady || !c.CPUAffinity || !c.PerformanceCores || !c.HypervisorBoot || !c.Defender || !c.WindowsRuntime || !c.RawDisk || !c.Vulkan || !c.PacketUplink || c.Update != "automatic" || c.Credentials != "dpapi" {
 		t.Fatal(c)
 	}
 	win.WHPX = WHPXReady
@@ -40,7 +40,7 @@ func TestHostCapabilities(t *testing.T) {
 	mac := Report{OS: "darwin", Arch: "arm64", WHPX: WHPXUnsupported}
 	mac.SetVirtualization(nil)
 	c = mac.Capabilities
-	if c.Provider != ProviderApple || c.Virtualization != Probing || !c.NativeMenu || c.CPUAffinity || c.PerformanceCores || c.HypervisorBoot || c.Defender || c.RawDisk || c.WindowsRuntime || c.Update != "manual" {
+	if c.Provider != ProviderApple || c.Virtualization != Probing || !c.NativeMenu || c.CPUAffinity || c.PerformanceCores || c.HypervisorBoot || c.Defender || c.RawDisk || c.WindowsRuntime || c.PortableRuntime || c.Update != "manual" {
 		t.Fatal(c)
 	}
 	for _, state := range []string{NotReady, Failed, AuthorizationRequired, Ready} {
@@ -53,8 +53,28 @@ func TestHostCapabilities(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
+	linux := Report{OS: "linux", Arch: "amd64", KVM: KVMMissing}
+	linux.SetVirtualization(nil)
+	c = linux.Capabilities
+	if c.Provider != ProviderKVM || c.Virtualization != NotReady || c.Runner != NotReady || c.Update != "manual" ||
+		!c.NativeMenu || !c.Vulkan || !c.PortableRuntime || c.WindowsRuntime || c.Tray || c.FullscreenHotkey || c.PacketUplink ||
+		c.HypervisorBoot || c.Defender || c.RawDisk || c.CPUAffinity || c.PerformanceCores || c.ProcessorScheduling || c.HostedIPSW {
+		t.Fatal(c)
+	}
+	linux.KVM = KVMReady
+	linux.SetVirtualization(nil)
+	if linux.Capabilities.Virtualization != Ready || linux.Capabilities.Runner != Ready {
+		t.Fatal(linux.Capabilities)
+	}
+	for _, state := range []KVMState{KVMMissing, KVMPermission, KVMNoVirt} {
+		linux.KVM = state
+		linux.SetVirtualization(nil)
+		if linux.Capabilities.Virtualization != NotReady || linux.Capabilities.Runner != NotReady {
+			t.Fatalf("KVM %s: %+v", state, linux.Capabilities)
+		}
+	}
 	for _, c := range []Capabilities{platform("darwin", "amd64"), platform("linux", "arm64")} {
-		if c.Virtualization != Unsupported || c.Runner != Unsupported || c.HypervisorBoot {
+		if c.Virtualization != Unsupported || c.Runner != Unsupported || c.HypervisorBoot || c.Provider == ProviderKVM || c.PortableRuntime {
 			t.Fatal(c)
 		}
 	}

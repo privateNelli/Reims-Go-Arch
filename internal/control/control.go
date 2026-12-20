@@ -185,7 +185,7 @@ func newSessionID() string {
 }
 
 // PipeName gives the desktop process and its CLI clients a deterministic
-// endpoint scoped to this installation path and Windows user.
+// endpoint scoped to this installation path and the current user.
 func PipeName() string {
 	exe, err := os.Executable()
 	if err != nil {
@@ -201,5 +201,29 @@ func pipeNameForExecutable(exe string) string {
 	}
 	sum := sha256.Sum256([]byte(identity))
 	userScope := currentUserScope()
+	if runtime.GOOS != "windows" {
+		return unixControlSocketPath(hex.EncodeToString(sum[:8]), userScope)
+	}
 	return `\\.\pipe\reims-go-control-` + hex.EncodeToString(sum[:8]) + "-" + userScope
+}
+
+func unixControlSocketPath(exeHash, userScope string) string {
+	name := "control-" + exeHash + "-" + userScope + ".sock"
+	const unixSocketPathMax = 107
+	if dir, err := os.UserConfigDir(); err == nil && dir != "" {
+		path := filepath.Join(dir, "reims-go", name)
+		if len(path) <= unixSocketPathMax {
+			return path
+		}
+	}
+	if runtimeDir := os.Getenv("XDG_RUNTIME_DIR"); runtimeDir != "" {
+		path := filepath.Join(runtimeDir, "reims-go", name)
+		if len(path) <= unixSocketPathMax {
+			return path
+		}
+	}
+	if path := filepath.Join(os.TempDir(), "reims-go-"+userScope, name); len(path) <= unixSocketPathMax {
+		return path
+	}
+	return filepath.Join("/tmp", "reims-go-"+userScope, name)
 }
