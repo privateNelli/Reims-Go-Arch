@@ -620,7 +620,8 @@ func parseQemuMilestone(loc i18n.Locale, line string) (key, msg string) {
 	// Known benign WHPX advisories: keep out of the activity log so they don't look like errors.
 	if strings.Contains(line, "no pre-fault of the pool") ||
 		strings.Contains(line, "refuses the TSC deadline timer") ||
-		isBenignWHPXNestedVirtAdvisory(line) {
+		isBenignWHPXNestedVirtAdvisory(line) ||
+		isBenignLibdecorPluginFallback(line) {
 		return "qemu:benign", ""
 	}
 	low := strings.ToLower(line)
@@ -642,6 +643,14 @@ func isBenignWHPXNestedVirtAdvisory(line string) bool {
 	low := strings.ToLower(line)
 	return strings.Contains(low, "failed to enable nested virtualization") &&
 		(strings.Contains(low, "going on without it") || strings.Contains(low, "continuing without nested virt"))
+}
+
+// isBenignLibdecorPluginFallback matches SDL/libdecor's Wayland decoration
+// fallback. The GTK plugin can fail to init; libdecor then loads cairo and the
+// guest window still opens.
+func isBenignLibdecorPluginFallback(line string) bool {
+	low := strings.ToLower(line)
+	return strings.Contains(low, "libdecor-gtk.so") && strings.Contains(low, "failed to init")
 }
 
 func formatBootHeartbeat(loc i18n.Locale, elapsed time.Duration, diskBytes, diskDelta int64, cpuPct float64) string {

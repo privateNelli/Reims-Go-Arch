@@ -202,10 +202,15 @@ func (w *Watchdog) Check(now time.Time, tel pluginsdk.VMTelemetry, stage string,
 	return "", "", false
 }
 
-// isBenignQemuAdvisory filters non-fatal WHPX warnings that contain "failed to "
-// (such as nested-virt-nonfatal runtimes continuing without nested virt) so
-// they never false-trip qemu_fatal_error even if surfaced in tel.QemuErrors.
+// isBenignQemuAdvisory filters non-fatal warnings that contain "failed to "
+// so they never false-trip qemu_fatal_error even if surfaced in tel.QemuErrors.
+// Nested-virt-nonfatal runtimes continue without nested virt. SDL/libdecor can
+// fail the GTK decoration plugin and fall back to cairo while the guest window
+// stays open.
 func isBenignQemuAdvisory(low string) bool {
-	return strings.Contains(low, "failed to enable nested virtualization") &&
-		(strings.Contains(low, "going on without it") || strings.Contains(low, "continuing without nested virt"))
+	if strings.Contains(low, "failed to enable nested virtualization") &&
+		(strings.Contains(low, "going on without it") || strings.Contains(low, "continuing without nested virt")) {
+		return true
+	}
+	return strings.Contains(low, "libdecor-gtk.so") && strings.Contains(low, "failed to init")
 }

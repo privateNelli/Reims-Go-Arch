@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Nwflower/reims-go/internal/i18n"
 	"github.com/Nwflower/reims-go/internal/host"
+	"github.com/Nwflower/reims-go/internal/i18n"
 )
 
 func TestLogTailDiscardsOversizeLinesAndResumes(t *testing.T) {
@@ -84,6 +84,10 @@ func TestParseSerialAndQemuMilestones(t *testing.T) {
 	k, msg = parseQemuMilestone(i18n.ZhCN, `qemu-system-x86_64.exe: -accel whpx: WHPX: Failed to enable nested virtualization, hr=80370302`)
 	if k != "" || !strings.Contains(msg, "Failed to enable nested virtualization") {
 		t.Fatalf("expected fatal WHPX nested-virt error to pass through, got k=%q msg=%q", k, msg)
+	}
+	k, msg = parseQemuMilestone(i18n.ZhCN, `Failed to load plugin 'libdecor-gtk.so': failed to init`)
+	if k != "qemu:benign" || msg != "" {
+		t.Fatalf("expected libdecor GTK plugin fallback to be benign, got k=%q msg=%q", k, msg)
 	}
 	k, msg = parseQemuMilestone(i18n.ZhCN, `reims-vgpu WARN reims_vgpu_graphics: the control completion ring is full: a message of type 0x103 found no room, and ring 0's answers and events wait for the guest to take more`)
 	if k != "qemu:ring-full" || !strings.Contains(msg, "自动恢复") {
