@@ -416,6 +416,8 @@ func resolveRapidOCRPathsLocked(dataDir string) (RapidOCRPaths, error) {
 	return p, nil
 }
 
+func rapidOCRLoaderSupported() bool { return true }
+
 // IsRapidOCRInstalled reports whether all required RapidOCR files exist in dataDir.
 func IsRapidOCRInstalled(dataDir string) bool {
 	if strings.TrimSpace(dataDir) == "" {

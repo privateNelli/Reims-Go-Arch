@@ -253,6 +253,9 @@ func (s *stubOCREngine) Recognize(context.Context, image.Image) (Result, error) 
 func (s *stubOCREngine) Close() error { return nil }
 
 func TestOpenFallsBackToRapidOCRWhenWinOCRInitFails(t *testing.T) {
+	if !rapidOCRLoaderSupported() {
+		t.Skip("RapidOCR loader is unavailable on this platform")
+	}
 	// Stage attested RapidOCR files so Probe sees RapidOCRInstalled=true.
 	dataDir := t.TempDir()
 	ocrDir := filepath.Join(dataDir, "ocr")
@@ -299,5 +302,44 @@ func TestOpenFallsBackToRapidOCRWhenWinOCRInitFails(t *testing.T) {
 	}
 	if rapidCalls != 1 {
 		t.Fatalf("expected rapidocr constructor called once, got %d (winCalls=%d)", rapidCalls, winCalls)
+	}
+}
+
+func TestProbeDoesNotActivateRapidOCRWithoutLoader(t *testing.T) {
+	if rapidOCRLoaderSupported() {
+		t.Skip("this platform can load RapidOCR")
+	}
+	dataDir := t.TempDir()
+	ocrDir := filepath.Join(dataDir, "ocr")
+	if err := os.MkdirAll(ocrDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hashes := map[string]string{}
+	payload := []byte("stub-file")
+	sum := sha256.Sum256(payload)
+	sumHex := hex.EncodeToString(sum[:])
+	for _, name := range []string{rapidOCRLibraryName(), "ch_PP-OCRv4_det_infer.onnx", "ch_PP-OCRv4_rec_infer.onnx", "ppocr_keys_v1.txt"} {
+		if err := os.WriteFile(filepath.Join(ocrDir, name), payload, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		hashes[name] = sumHex
+	}
+	if err := writeRapidOCRManifest(ocrDir, hashes); err != nil {
+		t.Fatal(err)
+	}
+	if !IsRapidOCRInstalled(dataDir) {
+		t.Fatal("attested RapidOCR files should still count as installed")
+	}
+	rep := Probe("en-US:0", dataDir, "rapidocr")
+	if rep.ActiveBackend == "rapidocr" || !rep.NeedsRapidOCRImport {
+		t.Fatalf("unsupported loader must not activate RapidOCR, got %+v", rep)
+	}
+	eng, _, err := Open("en-US:0", dataDir, "rapidocr")
+	if err == nil {
+		_ = eng.Close()
+		t.Fatal("Open must not start RapidOCR when the loader is unavailable")
+	}
+	if eng != nil {
+		t.Fatalf("expected untyped nil Engine interface on error, got %T (%v)", eng, eng)
 	}
 }

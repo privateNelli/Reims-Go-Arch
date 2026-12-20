@@ -313,6 +313,8 @@ func resolveRapidOCRPathsLocked(dataDir string) (RapidOCRPaths, error) {
 	return p, nil
 }
 
+func rapidOCRLoaderSupported() bool { return true }
+
 func IsRapidOCRInstalled(dataDir string) bool {
 	if strings.TrimSpace(dataDir) == "" {
 		return false

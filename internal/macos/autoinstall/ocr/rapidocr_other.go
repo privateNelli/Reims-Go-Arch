@@ -24,6 +24,8 @@ func (e *RapidOCREngine) Recognize(_ context.Context, _ image.Image) (Result, er
 }
 func (e *RapidOCREngine) Close() error { return nil }
 
+func rapidOCRLoaderSupported() bool { return false }
+
 func IsRapidOCRInstalled(dataDir string) bool {
 	if strings.TrimSpace(dataDir) == "" {
 		return false
