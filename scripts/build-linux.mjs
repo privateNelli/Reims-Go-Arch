@@ -31,6 +31,29 @@ const env = {
 const read = (command, args) => execFileSync(command, args, { cwd: REPO_ROOT, env, encoding: 'utf8', timeout: 30000 }).trim()
 const run = (command, args) => execFileSync(command, args, { cwd: REPO_ROOT, env, stdio: 'inherit' })
 
+function prependEnv(name, dir) {
+  env[name] = env[name] ? `${dir}${path.delimiter}${env[name]}` : dir
+}
+
+function commandWorks(command, args) {
+  try { read(command, args); return true }
+  catch { return false }
+}
+
+// A normal Arch install uses the system Go and webkit2gtk-4.1 packages.
+// This checkout can also build from the local caches created when those
+// packages were unavailable, without requiring the caller's shell to export them.
+const localGoBin = path.join(REPO_ROOT, '.debug', 'cache', 'go-toolchain', 'bin')
+if (!commandWorks('go', ['version']) && fs.existsSync(path.join(localGoBin, 'go'))) {
+  prependEnv('PATH', localGoBin)
+}
+const webkitPrefix = path.join(REPO_ROOT, '.debug', 'cache', 'webkit2gtk-4.1', 'root', 'usr')
+const webkitPc = path.join(webkitPrefix, 'lib', 'pkgconfig')
+if (!commandWorks('pkg-config', ['--exists', 'webkit2gtk-4.1']) && fs.existsSync(path.join(webkitPc, 'webkit2gtk-4.1.pc'))) {
+  prependEnv('PKG_CONFIG_PATH', webkitPc)
+  prependEnv('LD_LIBRARY_PATH', path.join(webkitPrefix, 'lib'))
+}
+
 function missingTools() {
   const missing = []
   for (const [tool, args] of [['go', ['version']], ['pnpm', ['--version']], ['pkg-config', ['--version']], ['gcc', ['--version']]]) {
