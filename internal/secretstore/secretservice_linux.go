@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/Nwflower/reims-go/pkg/atomicfile"
 )
 
 // Provider is the stable host credential identifier on Linux.
@@ -17,36 +20,94 @@ const masterAccount = "master-v1"
 
 func Native() Store { return newVault(secretServicePrefix, loadMasterKey) }
 
+const secretServiceOrigin = "secret_service"
+
 // loadMasterKey prefers an existing session-bus fallback key so a later
 // Secret Service login cannot silently replace credentials created offline.
-// Reads never create a key. The fallback file lives in the user config
-// directory, not the data root, so copying a data folder cannot migrate it.
+// When Secret Service already owns the master key, a later headless session
+// must not mint a fallback key. Reads never create a key. The fallback file
+// lives in the user config directory, not the data root, so copying a data
+// folder cannot migrate it.
 func loadMasterKey(create bool) ([]byte, error) {
 	path, err := fallbackKeyPath()
 	if err != nil {
 		return nil, err
 	}
-	if raw, err := readMasterFile(path); err == nil {
-		return raw, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
+	originPath, err := keyOriginPath()
+	if err != nil {
 		return nil, err
+	}
+	origin, err := readKeyOrigin(originPath)
+	if err != nil {
+		return nil, err
+	}
+	if origin != secretServiceOrigin {
+		if raw, err := readMasterFile(path); err == nil {
+			return raw, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 	}
 	raw, err := secretServiceMasterKey(masterAccount, create)
 	if err == nil {
+		if markErr := writeKeyOrigin(originPath, secretServiceOrigin); markErr != nil {
+			clear(raw)
+			return nil, markErr
+		}
 		return raw, nil
 	}
 	if !secretServiceUnavailable(err) {
 		return nil, err
 	}
+	if origin == secretServiceOrigin {
+		return nil, fmt.Errorf("%w: unlock Secret Service to use saved plugin secrets", ErrUnavailable)
+	}
 	return fallbackMasterKey(path, create)
 }
 
 func fallbackKeyPath() (string, error) {
+	dir, err := secretConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "plugin-secrets.master"), nil
+}
+
+func keyOriginPath() (string, error) {
+	dir, err := secretConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "plugin-secrets.origin"), nil
+}
+
+func secretConfigDir() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	return filepath.Join(dir, "reims-go", "plugin-secrets.master"), nil
+	return filepath.Join(dir, "reims-go"), nil
+}
+
+func readKeyOrigin(path string) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", nil
+		}
+		return "", err
+	}
+	return strings.TrimSpace(string(raw)), nil
+}
+
+func writeKeyOrigin(path, origin string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	if err := atomicfile.Write(path, []byte(origin+"\n"), 0o600); err != nil {
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	return nil
 }
 
 func readMasterFile(path string) ([]byte, error) {
