@@ -41,4 +41,4 @@ jobs:
       - name: Production frontend and Linux client without VM runtime
         run: node scripts/build-linux.mjs
       - run: go vet -tags desktop,production,webkit2_41 ./...
-      - run: test -x .debug/runs/linux-client/reims-go && test -x .debug/runs/linux-client/reims-go.bin && .debug/runs/linux-client/reims-go version
+      - run: test -x .debug/runs/linux-client/reims-go && test ! -e .debug/runs/linux-client/reims-go.bin && .debug/runs/linux-client/reims-go version

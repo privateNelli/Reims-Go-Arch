@@ -79,7 +79,7 @@ node scripts/build-linux.mjs
 .debug/runs/linux-client/reims-go
 ```
 
-构建产物是 `.debug/runs/linux-client/reims-go`。该启动脚本会运行 `reims-go.bin`，并要求 `webkit2gtk-4.1` 提供 WebKitGTK 4.1 辅助进程。
+构建产物是桌面二进制 `.debug/runs/linux-client/reims-go`。直接启动该二进制即可。它要求 `webkit2gtk-4.1` 提供 WebKitGTK 4.1 辅助进程。
 
 首次启动时选择当前用户拥有的数据目录。默认建议是 `~/reims-go-data`。位置指针保存在 `~/.config/reims-go`；若设置了 `XDG_CONFIG_HOME`，则保存在该目录下。
 

@@ -38,6 +38,7 @@ var noticeText string
 
 // Dispatch private workers before single-instance handling so CLI-launched VMs can outlive their client.
 func main() {
+	prepareLinuxClient()
 	args := os.Args[1:]
 	if len(args) == 1 && args[0] == vmstart.BridgeWorkerArg {
 		if err := vmstart.RunBridgeWorker(os.Stdin, os.Stdout); err != nil {
@@ -82,6 +83,10 @@ func main() {
 	if err := config.CheckFirstRunIsolation(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
+	}
+	if err := ensureLinuxDesktopHelpers(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	if err := requireWebKitHelpers(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

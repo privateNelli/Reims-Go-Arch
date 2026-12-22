@@ -79,7 +79,7 @@ node scripts/build-linux.mjs
 .debug/runs/linux-client/reims-go
 ```
 
-The build writes `.debug/runs/linux-client/reims-go`. That launcher starts `reims-go.bin` and expects WebKitGTK 4.1 helpers from `webkit2gtk-4.1`.
+The build writes the desktop binary `.debug/runs/linux-client/reims-go`. Start that binary directly. It expects WebKitGTK 4.1 helpers from `webkit2gtk-4.1`.
 
 On first launch, choose a data folder owned by your user. The default suggestion is `~/reims-go-data`. The location pointer lives in `~/.config/reims-go` unless `XDG_CONFIG_HOME` is set.
 
