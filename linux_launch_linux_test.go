@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -77,6 +78,19 @@ func TestWebKitHelpersReadyIgnoresCacheOnlyHelpers(t *testing.T) {
 			}
 		}
 		t.Fatal("webkitHelpersReady succeeded without a distro helper")
+	}
+}
+
+func TestLinuxOverlayProbeCommandResolvesTrue(t *testing.T) {
+	got := linuxOverlayProbeCommand()
+	if got == "" {
+		t.Fatal("linuxOverlayProbeCommand returned empty")
+	}
+	if path, err := exec.LookPath("true"); err == nil && got != path {
+		t.Fatalf("linuxOverlayProbeCommand = %q, want %q", got, path)
+	}
+	if got == "/bin/true" && !fileExists("/bin/true") {
+		t.Fatal("probe command is hardcoded /bin/true on a host without that path")
 	}
 }
 

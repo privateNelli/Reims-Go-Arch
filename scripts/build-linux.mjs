@@ -70,11 +70,16 @@ function cacheWebKitRPath() {
   } catch {
     return ''
   }
-  // The documented binary lives in .debug/runs/linux-client, so $ORIGIN can
-  // reach the checkout caches without a launcher or LD_LIBRARY_PATH.
-  const paths = ['$ORIGIN/../../cache/webkit2gtk-4.1/root/usr/lib']
-  if (fs.existsSync(sysrootLib)) paths.push('$ORIGIN/../../cache/linux-runtime/sysroot/usr/lib')
+  // $ORIGIN is resolved from the installed binary directory. Linked worktrees
+  // write that binary under the shared storage root, which may not be REPO_ROOT.
+  const paths = [originRelative(output, path.join(webkitPrefix, 'lib'))]
+  if (fs.existsSync(sysrootLib)) paths.push(originRelative(output, sysrootLib))
   return paths.join(':')
+}
+
+function originRelative(fromDir, target) {
+  const rel = path.relative(fromDir, target).split(path.sep).join('/')
+  return rel === '' ? '$ORIGIN' : `$ORIGIN/${rel}`
 }
 
 function missingTools() {

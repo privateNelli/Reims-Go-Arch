@@ -15,12 +15,17 @@ import (
 )
 
 const linuxWebKitOverlayEnv = "REIMS_GO_WEBKIT_OVERLAY"
+const linuxHostLibraryPathEnv = "REIMS_GO_HOST_LD_LIBRARY_PATH"
 
 func prepareLinuxClient() {
-	root := linuxCheckoutRoot()
-	for _, dir := range linuxCacheLibraryDirs(root) {
-		prependLibraryPath(dir)
+	if _, set := os.LookupEnv(linuxHostLibraryPathEnv); !set {
+		_ = os.Setenv(linuxHostLibraryPathEnv, os.Getenv("LD_LIBRARY_PATH"))
 	}
+	// Cache WebKit helpers have no RUNPATH, so they need this directory after
+	// the client starts. The client itself loads cache WebKit through RUNPATH.
+	// The checkout sysroot stays off LD_LIBRARY_PATH so QEMU children keep the
+	// host and runtime libraries.
+	prependLibraryPath(linuxCacheWebKitLibDir(linuxCheckoutRoot()))
 }
 
 func ensureLinuxDesktopHelpers() error {
@@ -36,13 +41,19 @@ func ensureLinuxDesktopHelpers() error {
 
 func linuxCheckoutRoot() string {
 	exe, err := os.Executable()
+	if err == nil {
+		if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = resolved
+		}
+		if root := linuxCheckoutRootFrom(exe); root != "" {
+			return root
+		}
+	}
+	wd, err := os.Getwd()
 	if err != nil {
 		return ""
 	}
-	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = resolved
-	}
-	return linuxCheckoutRootFrom(exe)
+	return linuxCheckoutRootFrom(filepath.Join(wd, "reims-go"))
 }
 
 func linuxCheckoutRootFrom(exe string) string {
@@ -59,14 +70,11 @@ func linuxCheckoutRootFrom(exe string) string {
 	}
 }
 
-func linuxCacheLibraryDirs(root string) []string {
+func linuxCacheWebKitLibDir(root string) string {
 	if root == "" {
-		return nil
+		return ""
 	}
-	return []string{
-		filepath.Join(root, ".debug", "cache", "linux-runtime", "sysroot", "usr", "lib"),
-		filepath.Join(root, ".debug", "cache", "webkit2gtk-4.1", "root", "usr", "lib"),
-	}
+	return filepath.Join(root, ".debug", "cache", "webkit2gtk-4.1", "root", "usr", "lib")
 }
 
 func linuxCacheHelperDir(root string) string {
@@ -122,9 +130,13 @@ func overlayLinuxWebKitHelpers(helpers string) error {
 	if err != nil {
 		return err
 	}
-	args := linuxWebKitOverlayArgs(bwrap, work, helpers, "/bin/true", nil)
-	if err := exec.Command(args[0], args[1:]...).Run(); err != nil {
-		return fmt.Errorf("WebKitGTK 4.1 helpers are missing and the bubblewrap overlay failed; install webkit2gtk-4.1")
+	args := linuxWebKitOverlayArgs(bwrap, work, helpers, linuxOverlayProbeCommand(), nil)
+	if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+		detail := strings.TrimSpace(string(out))
+		if detail == "" {
+			detail = err.Error()
+		}
+		return fmt.Errorf("WebKitGTK 4.1 helpers are missing and the bubblewrap overlay failed (%s); install webkit2gtk-4.1", detail)
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -171,6 +183,20 @@ func linuxOverlayBaseDir() (string, error) {
 		return "", fmt.Errorf("WebKitGTK 4.1 helpers are missing and no private overlay directory is available; install webkit2gtk-4.1")
 	}
 	return filepath.Join(cache, "reims-go"), nil
+}
+
+func linuxOverlayProbeCommand() string {
+	if path, err := exec.LookPath("true"); err == nil {
+		return path
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return "true"
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		return resolved
+	}
+	return exe
 }
 
 func linuxWebKitOverlayArgs(bwrap, work, helpers, command string, args []string) []string {

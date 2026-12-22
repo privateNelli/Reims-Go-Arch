@@ -396,7 +396,7 @@ func BuildChildEnv(cfg *config.Config, rt Installed) []string {
 	}
 	if libDir := filepath.Join(rt.Dir, "lib"); runtime.GOOS != "windows" {
 		if st, err := os.Stat(libDir); err == nil && st.IsDir() {
-			current := os.Getenv("LD_LIBRARY_PATH")
+			current := childLibraryPath()
 			if current != "" {
 				overrides["LD_LIBRARY_PATH"] = libDir + string(os.PathListSeparator) + current
 			} else {
@@ -406,6 +406,13 @@ func BuildChildEnv(cfg *config.Config, rt Installed) []string {
 	}
 	host.ConfigureVulkanDrivers()
 	return envutil.MergeEnv(os.Environ(), overrides, binDir)
+}
+
+func childLibraryPath() string {
+	if host, ok := os.LookupEnv("REIMS_GO_HOST_LD_LIBRARY_PATH"); ok {
+		return host
+	}
+	return os.Getenv("LD_LIBRARY_PATH")
 }
 
 // InstallFromArchive verifies and atomically extracts a .tar.zst or .zip runtime archive.
