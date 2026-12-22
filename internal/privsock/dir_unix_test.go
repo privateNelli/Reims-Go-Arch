@@ -32,6 +32,32 @@ func TestPrepareRejectsWorldWritableDirectory(t *testing.T) {
 	}
 }
 
+func TestChooseSocketPathSkipsGroupWritableDirectory(t *testing.T) {
+	bad := t.TempDir()
+	if err := os.Chmod(bad, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	good := t.TempDir()
+	got := ChooseSocketPath([]string{filepath.Join(bad, "bridge.sock"), filepath.Join(good, "bridge.sock")})
+	want := filepath.Join(good, "bridge.sock")
+	if got != want {
+		t.Fatalf("ChooseSocketPath = %q, want %q", got, want)
+	}
+}
+
+func TestSuitableRejectsGroupWritableDirectory(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if Suitable(dir) {
+		t.Fatal("expected group-writable socket directory to be unsuitable")
+	}
+	if !Suitable(filepath.Join(dir, "missing")) {
+		t.Fatal("missing socket directory should be suitable")
+	}
+}
+
 func TestPrepareRejectsSymlinkDirectory(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "real")

@@ -52,3 +52,21 @@ func prepareDir(dir string) error {
 	}
 	return nil
 }
+
+func suitableDir(dir string) bool {
+	if dir == "" || dir == "." {
+		return false
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return os.IsNotExist(err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(st.Uid) != os.Getuid() {
+		return false
+	}
+	return info.Mode().Perm()&0o022 == 0
+}
