@@ -212,5 +212,13 @@ func isBenignQemuAdvisory(low string) bool {
 		(strings.Contains(low, "going on without it") || strings.Contains(low, "continuing without nested virt")) {
 		return true
 	}
-	return strings.Contains(low, "libdecor-gtk.so") && strings.Contains(low, "failed to init")
+	return isBenignLibdecorPluginFallback(low)
+}
+
+func isBenignLibdecorPluginFallback(low string) bool {
+	if strings.Contains(low, "libdecor-gtk.so") &&
+		(strings.Contains(low, "failed to load plugin") || strings.Contains(low, "failed to init")) {
+		return true
+	}
+	return strings.Contains(low, "libdecor-gtk") && strings.Contains(low, "failed to initialize")
 }

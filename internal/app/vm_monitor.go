@@ -650,7 +650,11 @@ func isBenignWHPXNestedVirtAdvisory(line string) bool {
 // guest window still opens.
 func isBenignLibdecorPluginFallback(line string) bool {
 	low := strings.ToLower(line)
-	return strings.Contains(low, "libdecor-gtk.so") && strings.Contains(low, "failed to init")
+	if strings.Contains(low, "libdecor-gtk.so") &&
+		(strings.Contains(low, "failed to load plugin") || strings.Contains(low, "failed to init")) {
+		return true
+	}
+	return strings.Contains(low, "libdecor-gtk") && strings.Contains(low, "failed to initialize")
 }
 
 func formatBootHeartbeat(loc i18n.Locale, elapsed time.Duration, diskBytes, diskDelta int64, cpuPct float64) string {

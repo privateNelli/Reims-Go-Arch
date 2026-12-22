@@ -63,7 +63,11 @@ func TestWatchdogCatchesBootLoopAndQemuFatal(t *testing.T) {
 	// and the guest window still opens.
 	wdDecor := NewWatchdog(defaultWatchdogConfig(), t0)
 	if reason, detail, tripped := wdDecor.Check(t0.Add(10*time.Second), pluginsdk.VMTelemetry{
-		QemuErrors: []string{"Failed to load plugin 'libdecor-gtk.so': failed to init"},
+		QemuErrors: []string{
+			"Failed to load plugin 'libdecor-gtk.so': failed to init",
+			"Failed to load plugin: 'libdecor-gtk.so'",
+			"libdecor-gtk-WARNING: Failed to initialize GTK",
+		},
 	}, StageBootRecovery, false); tripped {
 		t.Fatalf("libdecor GTK plugin fallback must not trip watchdog, got reason=%q detail=%q", reason, detail)
 	}
