@@ -22,6 +22,7 @@ typedef struct {
 } OCR_PARAM;
 
 static void *rapid_dlopen(const char *path) { return dlopen(path, RTLD_NOW | RTLD_LOCAL); }
+static void *rapid_dlopen_global(const char *path) { return dlopen(path, RTLD_NOW | RTLD_GLOBAL); }
 static void *rapid_dlsym(void *handle, const char *name) { return dlsym(handle, name); }
 static int rapid_dlclose(void *handle) { return dlclose(handle); }
 static const char *rapid_dlerror(void) { return dlerror(); }
@@ -68,14 +69,15 @@ const rapidOCRLinuxPadding = 50
 // That release exports text through OcrGetResult and writes boxes to the
 // result log enabled on the C handle's OcrLite object.
 type RapidOCREngine struct {
-	mu       sync.Mutex
-	closed   bool
-	lib      unsafe.Pointer
-	handle   C.OCR_HANDLE
-	detect   unsafe.Pointer
-	destroy  unsafe.Pointer
-	workDir  string
-	loadCopy string
+	mu         sync.Mutex
+	closed     bool
+	lib        unsafe.Pointer
+	handle     C.OCR_HANDLE
+	detect     unsafe.Pointer
+	destroy    unsafe.Pointer
+	workDir    string
+	loadCopy   string
+	runtimeLib unsafe.Pointer
 }
 
 type RapidOCRPaths struct {
@@ -96,8 +98,22 @@ func NewRapidOCREngine(dataDir string) (*RapidOCREngine, error) {
 	if err != nil {
 		return nil, err
 	}
-	loadPath, loadCopy, err := prepareRapidOCRLibrary(paths.Library)
+	var runtimeLib unsafe.Pointer
+	if st, statErr := os.Stat(paths.Runtime); statErr == nil && !st.IsDir() && st.Size() > 0 {
+		cRuntime := C.CString(paths.Runtime)
+		runtimeLib = C.rapid_dlopen_global(cRuntime)
+		C.free(unsafe.Pointer(cRuntime))
+		if runtimeLib == nil {
+			return nil, fmt.Errorf("load %s: %s", rapidOCRRuntimeLibraryName(), C.GoString(C.rapid_dlerror()))
+		}
+	} else if rapidOCRNeedsRuntimeLibrary(paths.Library) {
+		return nil, fmt.Errorf("missing RapidOCR dependency %s required by %s", rapidOCRRuntimeLibraryName(), rapidOCRLibraryName())
+	}
+	loadPath, loadCopy, err := prepareRapidOCRLibrary(paths.Library, paths.Runtime)
 	if err != nil {
+		if runtimeLib != nil {
+			C.rapid_dlclose(runtimeLib)
+		}
 		return nil, err
 	}
 	cPath := C.CString(loadPath)
@@ -107,26 +123,43 @@ func NewRapidOCREngine(dataDir string) (*RapidOCREngine, error) {
 		if loadCopy != "" {
 			_ = os.Remove(loadCopy)
 		}
+		if runtimeLib != nil {
+			C.rapid_dlclose(runtimeLib)
+		}
 		return nil, fmt.Errorf("load %s: %s", rapidOCRLibraryName(), C.GoString(C.rapid_dlerror()))
+	}
+	cleanupLoad := func() {
+		C.rapid_dlclose(lib)
+		if loadCopy != "" {
+			dir := filepath.Dir(loadCopy)
+			if strings.HasPrefix(filepath.Base(dir), "reims-rapidocr-lib-") {
+				_ = os.RemoveAll(dir)
+			} else {
+				_ = os.Remove(loadCopy)
+			}
+		}
+		if runtimeLib != nil {
+			C.rapid_dlclose(runtimeLib)
+		}
 	}
 	initFn, err := rapidOCRSymbol(lib, "OcrInit")
 	if err != nil {
-		C.rapid_dlclose(lib)
+		cleanupLoad()
 		return nil, err
 	}
 	detectFn, err := rapidOCRSymbol(lib, "OcrDetect")
 	if err != nil {
-		C.rapid_dlclose(lib)
+		cleanupLoad()
 		return nil, err
 	}
 	destroyFn, err := rapidOCRSymbol(lib, "OcrDestroy")
 	if err != nil {
-		C.rapid_dlclose(lib)
+		cleanupLoad()
 		return nil, err
 	}
 	enableFn, err := rapidOCRSymbol(lib, "_ZN7OcrLite15enableResultTxtEPKcS1_")
 	if err != nil {
-		C.rapid_dlclose(lib)
+		cleanupLoad()
 		return nil, err
 	}
 
@@ -144,20 +177,14 @@ func NewRapidOCREngine(dataDir string) (*RapidOCREngine, error) {
 	C.free(unsafe.Pointer(rec))
 	C.free(unsafe.Pointer(keys))
 	if handle == nil {
-		C.rapid_dlclose(lib)
-		if loadCopy != "" {
-			_ = os.Remove(loadCopy)
-		}
+		cleanupLoad()
 		return nil, errors.New("OcrInit returned null handle")
 	}
 
 	workDir, err := os.MkdirTemp("", "reims-rapidocr-*")
 	if err != nil {
 		C.rapid_call_destroy(destroyFn, handle)
-		C.rapid_dlclose(lib)
-		if loadCopy != "" {
-			_ = os.Remove(loadCopy)
-		}
+		cleanupLoad()
 		return nil, err
 	}
 	dirArg := C.CString(workDir + string(os.PathSeparator))
@@ -167,12 +194,13 @@ func NewRapidOCREngine(dataDir string) (*RapidOCREngine, error) {
 	C.free(unsafe.Pointer(nameArg))
 
 	return &RapidOCREngine{
-		lib:      lib,
-		handle:   handle,
-		detect:   detectFn,
-		destroy:  destroyFn,
-		workDir:  workDir,
-		loadCopy: loadCopy,
+		lib:        lib,
+		handle:     handle,
+		detect:     detectFn,
+		destroy:    destroyFn,
+		workDir:    workDir,
+		loadCopy:   loadCopy,
+		runtimeLib: runtimeLib,
 	}, nil
 }
 
@@ -204,12 +232,21 @@ func (e *RapidOCREngine) Close() error {
 		C.rapid_dlclose(e.lib)
 		e.lib = nil
 	}
+	if e.runtimeLib != nil {
+		C.rapid_dlclose(e.runtimeLib)
+		e.runtimeLib = nil
+	}
 	if e.workDir != "" {
 		_ = os.RemoveAll(e.workDir)
 		e.workDir = ""
 	}
 	if e.loadCopy != "" {
-		_ = os.Remove(e.loadCopy)
+		dir := filepath.Dir(e.loadCopy)
+		if strings.HasPrefix(filepath.Base(dir), "reims-rapidocr-lib-") {
+			_ = os.RemoveAll(dir)
+		} else {
+			_ = os.Remove(e.loadCopy)
+		}
 		e.loadCopy = ""
 	}
 	return nil
@@ -249,14 +286,22 @@ func (e *RapidOCREngine) Recognize(ctx context.Context, img image.Image) (Result
 		doAngle:        0,
 		mostAngle:      0,
 	}
+	// RapidOcrOnnx opens frame.png-result.txt once in enableResultTxt and keeps
+	// that FILE* for later detects. Unlinking the path would make the next
+	// os.ReadFile miss the log even though the library still writes to the fd.
+	// parseRapidOCRResultLog already keeps only the last detect section.
+	resultPath := filepath.Join(e.workDir, "frame.png-result.txt")
 	dirArg := C.CString(e.workDir + string(os.PathSeparator))
 	nameArg := C.CString("frame.png")
-	_ = C.rapid_call_detect(e.detect, e.handle, dirArg, nameArg, &param)
+	ok := C.rapid_call_detect(e.detect, e.handle, dirArg, nameArg, &param)
 	C.free(unsafe.Pointer(dirArg))
 	C.free(unsafe.Pointer(nameArg))
 	C.rapid_flush()
+	if ok == 0 {
+		return Result{Backend: "rapidocr"}, nil
+	}
 
-	raw, err := os.ReadFile(filepath.Join(e.workDir, "frame.png-result.txt"))
+	raw, err := os.ReadFile(resultPath)
 	if err != nil {
 		return Result{}, fmt.Errorf("rapidocr result log: %w", err)
 	}
@@ -326,7 +371,7 @@ func IsRapidOCRInstalled(dataDir string) bool {
 // prepareRapidOCRLibrary copies a library that requests an executable stack.
 // Official RapidOcrOnnx 1.2.2 Linux builds set GNU_STACK executable, and current
 // glibc refuses to dlopen those objects. The attested original stays unchanged.
-func prepareRapidOCRLibrary(path string) (string, string, error) {
+func prepareRapidOCRLibrary(path, runtimePath string) (string, string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", "", err
@@ -345,21 +390,43 @@ func prepareRapidOCRLibrary(path string) (string, string, error) {
 	if err := clearELFExecStack(raw); err != nil {
 		return "", "", err
 	}
-	tmp, err := os.CreateTemp("", "reims-rapidocr-*.so")
-	if err != nil {
+	copyPath, err := writeRapidOCRLibraryCopy(filepath.Dir(abs), raw)
+	if err == nil {
+		return copyPath, copyPath, nil
+	}
+	priv, mkErr := os.MkdirTemp("", "reims-rapidocr-lib-*")
+	if mkErr != nil {
 		return "", "", err
+	}
+	if runtimePath != "" {
+		if runtimeRaw, readErr := os.ReadFile(runtimePath); readErr == nil {
+			_ = os.WriteFile(filepath.Join(priv, rapidOCRRuntimeLibraryName()), runtimeRaw, 0o644)
+		}
+	}
+	copyPath, writeErr := writeRapidOCRLibraryCopy(priv, raw)
+	if writeErr != nil {
+		_ = os.RemoveAll(priv)
+		return "", "", writeErr
+	}
+	return copyPath, copyPath, nil
+}
+
+func writeRapidOCRLibraryCopy(dir string, raw []byte) (string, error) {
+	tmp, err := os.CreateTemp(dir, "reims-rapidocr-*.so")
+	if err != nil {
+		return "", err
 	}
 	copyPath := tmp.Name()
 	if _, err := tmp.Write(raw); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(copyPath)
-		return "", "", err
+		return "", err
 	}
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(copyPath)
-		return "", "", err
+		return "", err
 	}
-	return copyPath, copyPath, nil
+	return copyPath, nil
 }
 
 func rapidOCRNeedsExecStackClear(path string) (bool, error) {
