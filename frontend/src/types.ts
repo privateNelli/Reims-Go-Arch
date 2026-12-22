@@ -37,6 +37,7 @@ export type Optimization = Model<host.Optimization> & {
 export type HostReport = Omit<Model<host.Report>, 'gpus' | 'recommended_gpu' | 'capabilities'> & {
   capabilities?: HostCapabilities
   whpx: 'ready' | 'hypervisor_off' | 'no_hypervisor' | 'missing' | 'unsupported'
+  kvm?: 'ready' | 'missing' | 'permission' | 'no_virt' | 'unsupported' | 'probing'
   pending_hypervisor_boot?: 'auto' | 'off' | ''
   hypervisor_boot_launch?: 'auto' | 'off' | ''
   gpus: GPUInfo[]

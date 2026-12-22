@@ -8,6 +8,7 @@ import { Button } from '../ui/controls'
 import { PopupSelect } from '../ui/settings'
 import { gpuCompatHint, recommendedMemoryGB, shortGPUName } from '../lib/format'
 import { describeHostWHPX } from '../lib/hypervisor'
+import { describeHostKVM } from '../lib/kvm'
 import { hostCapabilities, needsPortableRuntime, type HostCapabilities } from '../lib/hostCapabilities'
 import { hasStambhaRuntime } from '../lib/endpoints'
 import { isDefaultRuntime, runtimePackages } from '../lib/runtimeStatus'
@@ -51,17 +52,18 @@ function describeSetupVirtualization(
 ) {
   if (caps.provider === 'whpx') return describeHostWHPX(locale, host)
   const tr = (k: I18nKey) => t(locale, k)
+  const kvm = caps.provider === 'kvm' || caps.provider === 'none' ? describeHostKVM(locale, host.kvm) : null
   switch (caps.virtualization) {
     case 'ready':
       return { short: tr('hostReady'), hint: '', tone: 'ok' as const, canEnable: false }
     case 'probing':
-      return { short: tr('hostProbing'), hint: '', tone: 'warn' as const, canEnable: false }
+      return { short: tr('hostProbing'), hint: kvm?.hint ?? '', tone: 'warn' as const, canEnable: false }
     case 'unsupported':
-      return { short: tr('whpxUnsupportedShort'), hint: '', tone: 'warn' as const, canEnable: false }
+      return { short: kvm?.short ?? tr('whpxUnsupportedShort'), hint: kvm?.hint ?? '', tone: 'warn' as const, canEnable: false }
     case 'not_ready':
     case 'failed':
     case 'authorization_required':
-      return { short: tr('hostNeedsAction'), hint: '', tone: 'warn' as const, canEnable: false }
+      return { short: kvm?.hint ? kvm.short : tr('hostNeedsAction'), hint: kvm?.hint ?? '', tone: 'warn' as const, canEnable: false }
     default: {
       const exhaustive: never = caps.virtualization
       return exhaustive

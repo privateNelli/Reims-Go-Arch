@@ -1713,6 +1713,7 @@ export namespace host {
 	    free_disk_gb: number;
 	    whpx: string;
 	    whpx_caps: WHPXCapabilities;
+	    kvm?: string;
 	    firmware_virt_enabled?: boolean;
 	    hvci_enabled?: boolean;
 	    vbs_running?: boolean;
@@ -1771,6 +1772,7 @@ export namespace host {
 	        this.free_disk_gb = source["free_disk_gb"];
 	        this.whpx = source["whpx"];
 	        this.whpx_caps = this.convertValues(source["whpx_caps"], WHPXCapabilities);
+	        this.kvm = source["kvm"];
 	        this.firmware_virt_enabled = source["firmware_virt_enabled"];
 	        this.hvci_enabled = source["hvci_enabled"];
 	        this.vbs_running = source["vbs_running"];
