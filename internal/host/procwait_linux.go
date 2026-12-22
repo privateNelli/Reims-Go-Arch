@@ -74,7 +74,16 @@ func waitProcessPoll(ctx context.Context, pid uint32, imageSuffix string) error 
 		}
 		if imageSuffix != "" {
 			ok, err := processImageMatches(pid, imageSuffix)
-			if err == nil && !ok {
+			if err != nil {
+				if !processExists(pid) {
+					return nil
+				}
+				if errors.Is(err, os.ErrPermission) {
+					return ErrOtherProcess
+				}
+				return err
+			}
+			if !ok {
 				return ErrOtherProcess
 			}
 		}

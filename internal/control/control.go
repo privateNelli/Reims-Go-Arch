@@ -210,14 +210,14 @@ func pipeNameForExecutable(exe string) string {
 func unixControlSocketPath(exeHash, userScope string) string {
 	name := "control-" + exeHash + "-" + userScope + ".sock"
 	const unixSocketPathMax = 107
-	if dir, err := os.UserConfigDir(); err == nil && dir != "" {
-		path := filepath.Join(dir, "reims-go", name)
+	if runtimeDir := os.Getenv("XDG_RUNTIME_DIR"); runtimeDir != "" {
+		path := filepath.Join(runtimeDir, "reims-go", name)
 		if len(path) <= unixSocketPathMax {
 			return path
 		}
 	}
-	if runtimeDir := os.Getenv("XDG_RUNTIME_DIR"); runtimeDir != "" {
-		path := filepath.Join(runtimeDir, "reims-go", name)
+	if dir, err := os.UserConfigDir(); err == nil && dir != "" {
+		path := filepath.Join(dir, "reims-go", "run", name)
 		if len(path) <= unixSocketPathMax {
 			return path
 		}

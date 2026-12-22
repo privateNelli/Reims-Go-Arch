@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -125,38 +126,43 @@ func ReadVMNetworkMAC(vmDir string) (string, error) {
 	return "", networkError("mac_invalid", nil)
 }
 
-// VMUnixSocketPath 为桥接主通道或 Guest Tools 管理中继生成受 108 字节 sun_path 限制保护的 AF_UNIX 路径。
-func VMUnixSocketPath(vmDir, tmpDir, vmName, fileName string) string {
-	if vmDir != "" {
-		cand := filepath.Join(vmDir, fileName)
+// VMUnixSocketCandidates lists AF_UNIX paths that fit the sun_path limit, VM
+// directory first. Host code skips parents that are not private directories.
+func VMUnixSocketCandidates(vmDir, tmpDir, vmName, fileName string) []string {
+	var out []string
+	add := func(dir, name string) {
+		if dir == "" || name == "" {
+			return
+		}
+		cand := filepath.Join(dir, name)
 		if len(cand) <= 100 {
-			return cand
+			out = append(out, cand)
 		}
 	}
+	add(vmDir, fileName)
 	sum := sha256.Sum256([]byte(strings.ToLower(vmName) + ":" + strings.ToLower(filepath.Clean(vmDir)) + ":" + fileName))
 	short := hex.EncodeToString(sum[:6])
 	name := "rg-" + short + ".sock"
-	if tmpDir != "" {
-		cand := filepath.Join(tmpDir, name)
-		if len(cand) <= 100 {
-			return cand
+	add(tmpDir, name)
+	if runtime.GOOS != "windows" {
+		if runtimeDir := os.Getenv("XDG_RUNTIME_DIR"); runtimeDir != "" {
+			add(filepath.Join(runtimeDir, "reims-go", "s"), name)
 		}
 	}
 	if cacheDir, err := os.UserCacheDir(); err == nil && cacheDir != "" {
-		cand := filepath.Join(cacheDir, "reims-go", "s", name)
-		if len(cand) <= 100 {
-			return cand
-		}
+		add(filepath.Join(cacheDir, "reims-go", "s"), name)
 	}
 	if runtime.GOOS != "windows" {
-		if short := filepath.Join("/tmp", "reims-go", "s", name); len(short) <= 100 {
-			return short
+		add(filepath.Join("/tmp", fmt.Sprintf("reims-go-%d", os.Getuid()), "s"), name)
+	}
+	if len(out) == 0 {
+		if tmpDir != "" {
+			out = append(out, filepath.Join(tmpDir, name))
+		} else {
+			out = append(out, filepath.Join(vmDir, name))
 		}
 	}
-	if tmpDir != "" {
-		return filepath.Join(tmpDir, name)
-	}
-	return filepath.Join(vmDir, name)
+	return out
 }
 
 // EscapeQEMUOptPath normalizes Windows separators and escapes commas in QEMU option values.

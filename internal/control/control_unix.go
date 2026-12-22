@@ -10,10 +10,11 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/Nwflower/reims-go/internal/privsock"
 )
 
 func currentUserScope() string {
@@ -40,14 +41,20 @@ func listenWithHooks(socketPath string, handler Handler, options Options, hooks 
 }
 
 func listenUnix(socketPath string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(socketPath), 0o700); err != nil {
-		return nil, fmt.Errorf("create the Reims-Go control socket directory: %w", err)
+	if err := privsock.Prepare(socketPath); err != nil {
+		return nil, fmt.Errorf("prepare the Reims-Go control socket directory: %w", err)
+	}
+	if info, err := os.Lstat(socketPath); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("Reims-Go control socket path is a symlink")
 	}
 	ln, err := net.Listen("unix", socketPath)
 	if err != nil && errors.Is(err, syscall.EADDRINUSE) {
 		if conn, dialErr := net.DialTimeout("unix", socketPath, 200*time.Millisecond); dialErr == nil {
 			_ = conn.Close()
 			return nil, fmt.Errorf("listen on the Reims-Go control socket: %w", err)
+		}
+		if info, statErr := os.Lstat(socketPath); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("Reims-Go control socket path is a symlink")
 		}
 		_ = os.Remove(socketPath)
 		ln, err = net.Listen("unix", socketPath)

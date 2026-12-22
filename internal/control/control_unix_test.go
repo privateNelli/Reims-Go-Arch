@@ -28,14 +28,12 @@ func shortConfigHome(t *testing.T) string {
 
 func TestUnixControlSocketPathUsesUserConfigDir(t *testing.T) {
 	cfgHome := shortConfigHome(t)
+	runtimeDir := shortConfigHome(t)
 	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 	t.Setenv("HOME", cfgHome)
-	cfgDir, err := os.UserConfigDir()
-	if err != nil {
-		t.Fatal(err)
-	}
 	path := PipeName()
-	wantDir := filepath.Join(cfgDir, "reims-go")
+	wantDir := filepath.Join(runtimeDir, "reims-go")
 	if filepath.Dir(path) != wantDir {
 		t.Fatalf("socket dir = %q, want %q (len=%d)", filepath.Dir(path), wantDir, len(path))
 	}
@@ -120,7 +118,9 @@ func TestUnixControlReclaimsAStaleSocket(t *testing.T) {
 
 func TestUnixControlCallUsesPipeName(t *testing.T) {
 	cfgHome := shortConfigHome(t)
+	runtimeDir := shortConfigHome(t)
 	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 	t.Setenv("HOME", cfgHome)
 	server, err := ListenWithOptions(PipeName(), func(ctx context.Context, pluginID, channel string, message json.RawMessage) (json.RawMessage, error) {
 		return json.RawMessage(`{"n":1}`), nil

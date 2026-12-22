@@ -59,6 +59,19 @@ func TestWatchdogCatchesBootLoopAndQemuFatal(t *testing.T) {
 		t.Fatalf("fatal WHPX nested-virt error must still trip qemu_fatal_error, got tripped=%v reason=%q", tripped, reason)
 	}
 
+	// 2c. SDL/libdecor GTK plugin fallback is non-fatal: cairo decorations load
+	// and the guest window still opens.
+	wdDecor := NewWatchdog(defaultWatchdogConfig(), t0)
+	if reason, detail, tripped := wdDecor.Check(t0.Add(10*time.Second), pluginsdk.VMTelemetry{
+		QemuErrors: []string{
+			"Failed to load plugin 'libdecor-gtk.so': failed to init",
+			"Failed to load plugin: 'libdecor-gtk.so'",
+			"libdecor-gtk-WARNING: Failed to initialize GTK",
+		},
+	}, StageBootRecovery, false); tripped {
+		t.Fatalf("libdecor GTK plugin fallback must not trip watchdog, got reason=%q detail=%q", reason, detail)
+	}
+
 	// 3. Stage 3 zero disk growth + frozen screen > 15m trips stage3_stalled.
 	wd3 := NewWatchdog(defaultWatchdogConfig(), t0)
 	if reason, _, tripped := wd3.Check(t0.Add(16*time.Minute), pluginsdk.VMTelemetry{DiskBytes: 1 << 30, CPUPercent: 0.5}, StageInstallWait, false); !tripped || reason != "stage3_stalled" {

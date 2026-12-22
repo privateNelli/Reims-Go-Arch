@@ -77,6 +77,13 @@ func TestRapidOCRLinuxRecognizesSampleText(t *testing.T) {
 	if len(got.Lines) == 0 || got.Lines[0].Rect.Empty() {
 		t.Fatalf("expected a text box, got %+v", got)
 	}
+	again, err := eng.Recognize(context.Background(), img)
+	if err != nil {
+		t.Fatalf("second recognize: %v", err)
+	}
+	if !strings.Contains(again.Text, "Install") || !strings.Contains(again.Text, "Tahoe") {
+		t.Fatalf("second recognized text = %q", again.Text)
+	}
 }
 
 func TestRapidOCRLinuxReadsRecoveryTerminal(t *testing.T) {

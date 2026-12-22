@@ -23,6 +23,7 @@ import (
 	"github.com/Nwflower/reims-go/internal/packetbridge"
 	"github.com/Nwflower/reims-go/internal/plugin"
 	"github.com/Nwflower/reims-go/internal/plugin/builtin"
+	"github.com/Nwflower/reims-go/internal/privsock"
 	rt "github.com/Nwflower/reims-go/internal/runtime"
 )
 
@@ -92,6 +93,10 @@ func (a *App) lockVMNetwork(name string) func() {
 		}
 		a.net.vmNetworkLocksMu.Unlock()
 	}
+}
+
+func vmPrivateUnixSocketPath(vmDir, tmpDir, vmName, fileName string) string {
+	return privsock.ChooseSocketPath(reims.VMUnixSocketCandidates(vmDir, tmpDir, vmName, fileName))
 }
 
 func (a *App) tempDir() string {
@@ -613,8 +618,8 @@ func (a *App) preparePacketNetwork(ctx context.Context, c networkControlClient, 
 		}
 	} else {
 		sockPath = normalizeSocketPath(record.SocketPath)
-		if sockPath == "" {
-			sockPath = reims.VMUnixSocketPath(d.Directory, a.tempDir(), d.Name, "bridge.sock")
+		if sockPath == "" || !privsock.Suitable(filepath.Dir(sockPath)) {
+			sockPath = vmPrivateUnixSocketPath(d.Directory, a.tempDir(), d.Name, "bridge.sock")
 		}
 		if !sameSocketPath(record.SocketPath, sockPath) || record.Mode != "bridge" || record.PacketPort != 0 {
 			updated := reims.NetworkRecord{

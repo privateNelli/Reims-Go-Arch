@@ -22,6 +22,7 @@ type DataRootChoice struct {
 	FreeGB      float64 `json:"free_gb"`
 	System      bool    `json:"system"`
 	External    bool    `json:"external"` // USB disk: may be unplugged while a VM runs
+	Writable    bool    `json:"writable"`
 	Recommended bool    `json:"recommended"`
 }
 
@@ -44,7 +45,7 @@ func SuggestDataRoots() []DataRootChoice {
 	seen := map[string]bool{}
 	for _, d := range host.ListDrives() {
 		path := suggestedDataRoot(d)
-		if path == "" || seen[path] || !dataRootSuggestionWritable(path) {
+		if path == "" || seen[path] {
 			continue
 		}
 		seen[path] = true
@@ -53,6 +54,7 @@ func SuggestDataRoots() []DataRootChoice {
 			FreeGB:   d.FreeGB,
 			System:   d.System,
 			External: d.External,
+			Writable: dataRootSuggestionWritable(path),
 		})
 	}
 	rank := func(c DataRootChoice) int {
@@ -65,12 +67,15 @@ func SuggestDataRoots() []DataRootChoice {
 		return 0
 	}
 	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Writable != out[j].Writable {
+			return out[i].Writable
+		}
 		if rank(out[i]) != rank(out[j]) {
 			return rank(out[i]) < rank(out[j])
 		}
 		return out[i].FreeGB > out[j].FreeGB
 	})
-	if len(out) > 0 && !out[0].External {
+	if len(out) > 0 && out[0].Writable && !out[0].External {
 		out[0].Recommended = true
 	}
 	return out
@@ -89,6 +94,13 @@ func CheckDataRoot(dir string, loc i18n.Locale) DataRootCheck {
 	c.External = dataRootExternal(dir)
 	if _, err := os.Stat(filepath.Join(dir, "reims-go.json")); err == nil {
 		c.HasConfig = true
+	}
+	target := dir
+	if _, err := os.Stat(dir); err != nil {
+		target = existingAncestor(dir)
+	}
+	if err := CheckWritable(target); err != nil {
+		c.Error = err.Error()
 	}
 	return c
 }
@@ -157,7 +169,7 @@ func LockDataRootSelections(ctx context.Context, source, target string) (func(),
 }
 
 func dataRootSuggestionWritable(dir string) bool {
-	return CheckWritable(existingAncestor(dir)) == nil
+	return dataRootReadOnlyWritable(existingAncestor(dir))
 }
 
 func existingAncestor(dir string) string {

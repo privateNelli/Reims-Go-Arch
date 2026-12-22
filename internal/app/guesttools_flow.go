@@ -80,8 +80,8 @@ func (a *App) loadAndRegisterGuestTools(srv *guesttools.Server, port int, vmDir,
 			previousOut, previousIn := cfg.ManagementOutPort, cfg.ManagementInPort
 			previousOutSock, previousInSock := cfg.ManagementOutSock, cfg.ManagementInSock
 			if !reims.HasSuspendState(vmDir) {
-				cfg.ManagementOutSock = reims.VMUnixSocketPath(vmDir, a.tempDir(), name, "gt-out.sock")
-				cfg.ManagementInSock = reims.VMUnixSocketPath(vmDir, a.tempDir(), name, "gt-in.sock")
+				cfg.ManagementOutSock = vmPrivateUnixSocketPath(vmDir, a.tempDir(), name, "gt-out.sock")
+				cfg.ManagementInSock = vmPrivateUnixSocketPath(vmDir, a.tempDir(), name, "gt-in.sock")
 				cfg.ManagementOutPort = 0
 				cfg.ManagementInPort = 0
 			}

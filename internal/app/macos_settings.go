@@ -501,7 +501,7 @@ func (a *App) recoverPacketNetwork(ctx context.Context, c networkControlClient, 
 				UplinkGUID: record.PreviousUplinkGUID,
 			}
 			if restored.SocketPath == "" && restored.PacketPort == 0 {
-				restored.SocketPath = reims.VMUnixSocketPath(d.Directory, a.tempDir(), d.Name, "bridge.sock")
+				restored.SocketPath = vmPrivateUnixSocketPath(d.Directory, a.tempDir(), d.Name, "bridge.sock")
 			}
 			return reims.SaveNetworkRecord(d.Directory, restored)
 		}
@@ -633,7 +633,7 @@ func (a *App) applyPacketNetwork(ctx context.Context, c networkControlClient, d 
 			return err
 		}
 		record.UplinkGUID = selected.GUID
-		record.SocketPath = reims.VMUnixSocketPath(d.Directory, a.tempDir(), d.Name, "bridge.sock")
+		record.SocketPath = vmPrivateUnixSocketPath(d.Directory, a.tempDir(), d.Name, "bridge.sock")
 	}
 	if err := reims.SaveNetworkRecord(d.Directory, record); err != nil {
 		return err

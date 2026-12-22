@@ -3,6 +3,7 @@ package reims
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -160,19 +161,45 @@ func TestReadNetworkRecordAndVMConfig(t *testing.T) {
 	}
 }
 
+func firstUnixSocketCandidate(vmDir, tmpDir, vmName, fileName string) string {
+	cands := VMUnixSocketCandidates(vmDir, tmpDir, vmName, fileName)
+	if len(cands) == 0 {
+		return ""
+	}
+	return cands[0]
+}
+
 func TestVMUnixSocketPathLengthGuard(t *testing.T) {
 	shortDir := filepath.Join("D:", "vms", "mac")
-	if got := VMUnixSocketPath(shortDir, filepath.Join("D:", "tmp"), "mac", "bridge.sock"); got != filepath.Join(shortDir, "bridge.sock") {
+	if got := firstUnixSocketCandidate(shortDir, filepath.Join("D:", "tmp"), "mac", "bridge.sock"); got != filepath.Join(shortDir, "bridge.sock") {
 		t.Fatalf("short path = %q", got)
 	}
 	longDir := filepath.Join("D:", strings.Repeat("a", 50), strings.Repeat("b", 60))
-	got := VMUnixSocketPath(longDir, filepath.Join("D:", "tmp"), "mac", "bridge.sock")
+	got := firstUnixSocketCandidate(longDir, filepath.Join("D:", "tmp"), "mac", "bridge.sock")
 	if len(got) > 100 || !strings.HasPrefix(got, filepath.Join("D:", "tmp")) {
 		t.Fatalf("fallback tmpDir path = %q (len %d)", got, len(got))
 	}
 	// Even when tmpDir itself is > 100 bytes, path stays <= 100 bytes.
-	got2 := VMUnixSocketPath(longDir, longDir, "mac", "bridge.sock")
+	got2 := firstUnixSocketCandidate(longDir, longDir, "mac", "bridge.sock")
 	if len(got2) > 100 {
 		t.Fatalf("double-long fallback path = %q (len %d > 100)", got2, len(got2))
+	}
+}
+
+func TestVMUnixSocketPathPrefersRuntimeDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix runtime dir")
+	}
+	runtimeDir, err := os.MkdirTemp("/tmp", "rgr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(runtimeDir) })
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+	longDir := filepath.Join(string(filepath.Separator), strings.Repeat("a", 80), strings.Repeat("b", 40))
+	got := firstUnixSocketCandidate(longDir, longDir, "mac", "bridge.sock")
+	wantPrefix := filepath.Join(runtimeDir, "reims-go", "s")
+	if !strings.HasPrefix(got, wantPrefix) {
+		t.Fatalf("fallback path = %q, want prefix %q", got, wantPrefix)
 	}
 }

@@ -19,6 +19,7 @@ import { formatBytes, gpuCompatHint, gpuKey, gpuMetaLine, sameGPU } from '../lib
 import { hostCapabilities, needsPortableRuntime, type HostCapabilities } from '../lib/hostCapabilities'
 import { getHostAdviceFlags } from '../lib/hostAdvice'
 import { describeHostWHPX, hasHypervisorBlockingWork } from '../lib/hypervisor'
+import { describeHostKVM } from '../lib/kvm'
 import { isDefaultRuntime, runtimePackages, sameRuntimeId } from '../lib/runtimeStatus'
 import { AppState, Locale, StorageBreakdown, Task } from '../types'
 import { Button, IconButton } from '../ui/controls'
@@ -83,7 +84,8 @@ function describeHostVirtualization(
       }
     case 'kvm':
     case 'none': {
-      let short = tr('hostNeedsAction')
+      const kvm = describeHostKVM(locale, host.kvm)
+      let short = kvm.short
       switch (caps.virtualization) {
         case 'ready':
           short = tr('hostReady')
@@ -92,11 +94,13 @@ function describeHostVirtualization(
           short = tr('hostProbing')
           break
         case 'unsupported':
-          short = tr('whpxUnsupportedShort')
+          short = kvm.short || tr('whpxUnsupportedShort')
           break
         case 'not_ready':
         case 'failed':
         case 'authorization_required':
+          if (caps.virtualization === 'not_ready' && kvm.hint) short = kvm.short
+          else short = tr('hostNeedsAction')
           break
         default: {
           const exhaustive: never = caps.virtualization
@@ -105,7 +109,7 @@ function describeHostVirtualization(
       }
       return {
         short,
-        hint: '',
+        hint: kvm.hint,
         tone: caps.virtualization === 'ready' ? 'ok' as const : 'warn' as const,
         canEnable: false,
       }

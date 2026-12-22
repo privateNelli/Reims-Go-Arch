@@ -49,9 +49,37 @@ if (!commandWorks('go', ['version']) && fs.existsSync(path.join(localGoBin, 'go'
 }
 const webkitPrefix = path.join(REPO_ROOT, '.debug', 'cache', 'webkit2gtk-4.1', 'root', 'usr')
 const webkitPc = path.join(webkitPrefix, 'lib', 'pkgconfig')
-if (!commandWorks('pkg-config', ['--exists', 'webkit2gtk-4.1']) && fs.existsSync(path.join(webkitPc, 'webkit2gtk-4.1.pc'))) {
+const sysrootLib = path.join(REPO_ROOT, '.debug', 'cache', 'linux-runtime', 'sysroot', 'usr', 'lib')
+if (!systemWebKitInstalled() && fs.existsSync(path.join(webkitPc, 'webkit2gtk-4.1.pc'))) {
   prependEnv('PKG_CONFIG_PATH', webkitPc)
   prependEnv('LD_LIBRARY_PATH', path.join(webkitPrefix, 'lib'))
+}
+
+function systemWebKitInstalled() {
+  const saved = env.PKG_CONFIG_PATH
+  delete env.PKG_CONFIG_PATH
+  const installed = commandWorks('pkg-config', ['--exists', 'webkit2gtk-4.1'])
+  if (saved) env.PKG_CONFIG_PATH = saved
+  return installed
+}
+
+function cacheWebKitRPath() {
+  try {
+    const libdir = read('pkg-config', ['--variable=libdir', 'webkit2gtk-4.1'])
+    if (!libdir.startsWith(webkitPrefix)) return ''
+  } catch {
+    return ''
+  }
+  // $ORIGIN is resolved from the installed binary directory. Linked worktrees
+  // write that binary under the shared storage root, which may not be REPO_ROOT.
+  const paths = [originRelative(output, path.join(webkitPrefix, 'lib'))]
+  if (fs.existsSync(sysrootLib)) paths.push(originRelative(output, sysrootLib))
+  return paths.join(':')
+}
+
+function originRelative(fromDir, target) {
+  const rel = path.relative(fromDir, target).split(path.sep).join('/')
+  return rel === '' ? '$ORIGIN' : `$ORIGIN/${rel}`
 }
 
 function missingTools() {
@@ -76,7 +104,9 @@ function verifyClient(client) {
   if (!fs.existsSync(client)) throw new Error(`Client binary was not written: ${client}`)
   fs.accessSync(client, fs.constants.X_OK)
   const version = fs.readFileSync(path.join(REPO_ROOT, 'internal/version/version.go'), 'utf8').match(/var Version = "(v[^"]+)"/)?.[1]
-  const actual = read(client, ['version'])
+  const verifyEnv = { ...env }
+  delete verifyEnv.LD_LIBRARY_PATH
+  const actual = execFileSync(client, ['version'], { cwd: REPO_ROOT, env: verifyEnv, encoding: 'utf8', timeout: 30000 }).trim()
   if (!version || actual !== `reims-go ${version}`) throw new Error(`Unexpected version: ${actual}, expected ${version}`)
   console.log(`Verified ${actual}`)
 }
@@ -90,15 +120,17 @@ try {
   run('pnpm', ['--dir', 'frontend', '--store-dir', cachePath(root, 'pnpm-store'), 'install', '--frozen-lockfile'])
   run('pnpm', ['--dir', 'frontend', 'run', 'build'])
   const client = path.join(directory, 'reims-go')
-  run('go', ['build', '-trimpath', '-tags', 'desktop,production,webkit2_41', '-o', client, '.'])
-  verifyClient(client)
-  const binary = path.join(output, 'reims-go.bin')
-  const launcher = path.join(output, 'reims-go')
+  const buildArgs = ['build', '-trimpath', '-tags', 'desktop,production,webkit2_41']
+  const rpath = cacheWebKitRPath()
+  if (rpath) buildArgs.push('-ldflags', `-extldflags=-Wl,-rpath,${rpath}`)
+  buildArgs.push('-o', client, '.')
+  run('go', buildArgs)
+  const binary = path.join(output, 'reims-go')
   fs.renameSync(client, binary)
-  fs.copyFileSync(path.join(REPO_ROOT, 'scripts/run-linux-client.sh'), launcher)
-  fs.chmodSync(launcher, 0o755)
+  fs.rmSync(path.join(output, 'reims-go.bin'), { force: true })
+  verifyClient(binary)
   temps.close(directory)
-  console.log(`Native Linux client: ${launcher}`)
+  console.log(`Native Linux client: ${binary}`)
   console.log('The client build does not install a VM runtime. Install a trusted Linux runtime into the user data directory.')
 } catch (error) {
   console.error(`Linux build failed: ${error.message}\nBuild directory retained: ${directory}`)

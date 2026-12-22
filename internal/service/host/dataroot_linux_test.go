@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	hostpkg "github.com/Nwflower/reims-go/internal/host"
+	"github.com/Nwflower/reims-go/internal/i18n"
 )
 
 func TestLinuxSuggestDataRootsAvoidWindowsLayouts(t *testing.T) {
@@ -34,13 +35,55 @@ func TestLinuxSuggestDataRootsAvoidWindowsLayouts(t *testing.T) {
 	if !foundHome {
 		t.Fatalf("missing default %q in %#v", want, choices)
 	}
+	recommendedWritable := false
 	for _, choice := range choices {
-		if err := CheckWritable(existingAncestor(choice.Path)); err != nil {
-			t.Fatalf("suggested unwritable data root %q: %v", choice.Path, err)
+		if choice.Writable != dataRootReadOnlyWritable(existingAncestor(choice.Path)) {
+			t.Fatalf("writable flag mismatch for %q: %+v", choice.Path, choice)
 		}
-		if choice.Path == "/root/reims-go-data" {
-			t.Fatalf("suggested root-only data folder: %#v", choices)
+		if choice.Recommended {
+			if !choice.Writable {
+				t.Fatalf("recommended an unwritable data root: %#v", choice)
+			}
+			recommendedWritable = true
 		}
+		if choice.Path == "/root/reims-go-data" && choice.Writable {
+			t.Fatalf("marked root-only data folder writable: %#v", choice)
+		}
+	}
+	if !recommendedWritable {
+		t.Fatalf("missing a writable recommended data root: %#v", choices)
+	}
+}
+
+func TestLinuxSuggestDataRootsDoesNotWriteProbeFiles(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	before, err := os.ReadDir(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = SuggestDataRoots()
+	after, err := os.ReadDir(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Fatalf("SuggestDataRoots wrote into the home directory: before=%d after=%d", len(before), len(after))
+	}
+}
+
+func TestLinuxCheckDataRootRejectsReadOnlyFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "readonly")
+	if err := os.Mkdir(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if err := CheckWritable(dir); err == nil {
+		t.Skip("current user can write a 0555 directory")
+	}
+	check := CheckDataRoot(dir, i18n.EnUS)
+	if check.Error == "" {
+		t.Fatalf("CheckDataRoot = %+v, want a writability error", check)
 	}
 }
 

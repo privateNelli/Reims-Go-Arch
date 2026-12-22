@@ -75,6 +75,28 @@ func TestSecretServiceEnvelopeAndFallback(t *testing.T) {
 	}
 }
 
+func TestSecretServiceMarkerBlocksFallbackKeyCreate(t *testing.T) {
+	isolateSecretConfig(t)
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "missing-bus"))
+	originPath, err := keyOriginPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeKeyOrigin(originPath, secretServiceOrigin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadMasterKey(true); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("headless write returned %v, want ErrUnavailable", err)
+	}
+	path, err := fallbackKeyPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("Secret Service origin marker allowed a fallback master key")
+	}
+}
+
 func TestSecretServiceReadDoesNotCreateFallbackKey(t *testing.T) {
 	isolateSecretConfig(t)
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "missing-bus"))

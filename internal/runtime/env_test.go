@@ -89,10 +89,22 @@ func TestBuildChildEnvUsesRuntimeLibraryDir(t *testing.T) {
 	t.Setenv("LD_LIBRARY_PATH", "/usr/lib/existing")
 	env := BuildChildEnv(&config.Config{DataRoot: t.TempDir()}, Installed{Dir: root})
 	want := "LD_LIBRARY_PATH=" + libDir + string(os.PathListSeparator) + "/usr/lib/existing"
+	if !containsEnv(env, want) {
+		t.Fatalf("child env missing %q", want)
+	}
+	t.Setenv("LD_LIBRARY_PATH", "/checkout/.debug/cache/webkit2gtk-4.1/root/usr/lib")
+	t.Setenv("REIMS_GO_HOST_LD_LIBRARY_PATH", "/usr/lib/existing")
+	env = BuildChildEnv(&config.Config{DataRoot: t.TempDir()}, Installed{Dir: root})
+	if !containsEnv(env, want) {
+		t.Fatalf("child env kept checkout cache libraries: %v", env)
+	}
+}
+
+func containsEnv(env []string, want string) bool {
 	for _, item := range env {
 		if item == want {
-			return
+			return true
 		}
 	}
-	t.Fatalf("child env missing %q", want)
+	return false
 }
