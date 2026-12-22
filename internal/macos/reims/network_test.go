@@ -3,6 +3,7 @@ package reims
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -174,5 +175,23 @@ func TestVMUnixSocketPathLengthGuard(t *testing.T) {
 	got2 := VMUnixSocketPath(longDir, longDir, "mac", "bridge.sock")
 	if len(got2) > 100 {
 		t.Fatalf("double-long fallback path = %q (len %d > 100)", got2, len(got2))
+	}
+}
+
+func TestVMUnixSocketPathPrefersRuntimeDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix runtime dir")
+	}
+	runtimeDir, err := os.MkdirTemp("/tmp", "rgr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(runtimeDir) })
+	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
+	longDir := filepath.Join(string(filepath.Separator), strings.Repeat("a", 80), strings.Repeat("b", 40))
+	got := VMUnixSocketPath(longDir, longDir, "mac", "bridge.sock")
+	wantPrefix := filepath.Join(runtimeDir, "reims-go", "s")
+	if !strings.HasPrefix(got, wantPrefix) {
+		t.Fatalf("fallback path = %q, want prefix %q", got, wantPrefix)
 	}
 }

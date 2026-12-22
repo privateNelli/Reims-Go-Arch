@@ -10,13 +10,13 @@ import (
 	"io"
 	"net"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Nwflower/reims-go/internal/networkmsg"
+	"github.com/Nwflower/reims-go/internal/privsock"
 )
 
 const bridgeSendQueueSize = 512
@@ -38,16 +38,16 @@ type Config struct {
 
 // uplinkHub 按物理出口共享单一 Npcap 捕获句柄与事件驱动收包协程，避免多台 VM 复制 N 份内核流量。
 type uplinkHub struct {
-	key      string
-	guid     string
-	wireless bool
-	hostMAC  net.HardwareAddr
-	capture  *capture
-	host     *hostLink
-	hostSend chan hostPacket
-	ctx      context.Context
-	cancel   context.CancelFunc
-	wg       sync.WaitGroup
+	key        string
+	guid       string
+	wireless   bool
+	hostMAC    net.HardwareAddr
+	capture    *capture
+	host       *hostLink
+	hostSend   chan hostPacket
+	ctx        context.Context
+	cancel     context.CancelFunc
+	wg         sync.WaitGroup
 	mu         sync.RWMutex
 	bridges    map[*Bridge]bool
 	bridgeSnap atomic.Pointer[[]*Bridge]
@@ -321,8 +321,11 @@ func openBridgeListener(cfg *Config) (net.Listener, error) {
 	if err := RequireUnixEndpoint(cfg.SocketPath, cfg.Port); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(cfg.SocketPath), 0o755); err != nil {
+	if err := privsock.Prepare(cfg.SocketPath); err != nil {
 		return nil, networkmsg.Error("packet_loopback", err)
+	}
+	if info, err := os.Lstat(cfg.SocketPath); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return nil, networkmsg.Error("packet_loopback", errors.New("unix socket path is a symlink"))
 	}
 	_ = os.Remove(cfg.SocketPath)
 	l, err := net.Listen("unix", cfg.SocketPath)

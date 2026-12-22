@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -142,6 +143,14 @@ func VMUnixSocketPath(vmDir, tmpDir, vmName, fileName string) string {
 			return cand
 		}
 	}
+	if runtime.GOOS != "windows" {
+		if runtimeDir := os.Getenv("XDG_RUNTIME_DIR"); runtimeDir != "" {
+			cand := filepath.Join(runtimeDir, "reims-go", "s", name)
+			if len(cand) <= 100 {
+				return cand
+			}
+		}
+	}
 	if cacheDir, err := os.UserCacheDir(); err == nil && cacheDir != "" {
 		cand := filepath.Join(cacheDir, "reims-go", "s", name)
 		if len(cand) <= 100 {
@@ -149,7 +158,7 @@ func VMUnixSocketPath(vmDir, tmpDir, vmName, fileName string) string {
 		}
 	}
 	if runtime.GOOS != "windows" {
-		if short := filepath.Join("/tmp", "reims-go", "s", name); len(short) <= 100 {
+		if short := filepath.Join("/tmp", fmt.Sprintf("reims-go-%d", os.Getuid()), "s", name); len(short) <= 100 {
 			return short
 		}
 	}
