@@ -1,0 +1,9 @@
+{
+  "group": "fixes",
+  "order": 21,
+  "authors": [
+    "Nwflower"
+  ],
+  "zh": "Linux 上虚拟机目录若对组可写，桥接和管理套接字会改放到仅属主可写的运行目录，避免默认 umask 或外部数据盘导致启动失败。Windows 数据目录建议重新按实际能否创建文件判断可写性。Linux 客户端在链接工作树中构建时仍能从共享运行目录加载缓存的 WebKit 库，WebKit 辅助进程继续使用缓存库，QEMU 子进程不再继承检出目录里的 sysroot。Wayland 上 libdecor 分行打印的 GTK 插件失败不再被自动安装看门狗当成致命错误。外部磁盘默认挂载权限与完整自动安装仍待验证。",
+  "en": "On Linux, bridge and management sockets move to an owner-only runtime directory when the VM folder is group-writable, so a default umask or an external data disk no longer blocks startup. Windows data-folder suggestions again test whether a file can actually be created. A Linux client built in a linked worktree still loads cached WebKit libraries from the shared run directory. WebKit helpers keep using the cache libraries, and QEMU children no longer inherit the checkout sysroot. Split libdecor GTK plugin failures on Wayland no longer trip the auto-install watchdog as fatal errors. Default mount modes on external disks and a full auto-install run remain 待验证."
+}
