@@ -1491,6 +1491,7 @@ export namespace host {
 	    free_gb: number;
 	    system: boolean;
 	    external: boolean;
+	    writable: boolean;
 	    recommended: boolean;
 
 	    static createFrom(source: any = {}) {
@@ -1503,6 +1504,7 @@ export namespace host {
 	        this.free_gb = source["free_gb"];
 	        this.system = source["system"];
 	        this.external = source["external"];
+	        this.writable = source["writable"];
 	        this.recommended = source["recommended"];
 	    }
 	}

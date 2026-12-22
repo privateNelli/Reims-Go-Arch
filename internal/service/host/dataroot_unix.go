@@ -15,3 +15,7 @@ func unixSystemVolume(dir string) bool {
 	}
 	return vol.Dev == root.Dev
 }
+
+func dataRootReadOnlyWritable(dir string) bool {
+	return syscall.Access(dir, 0x2) == nil
+}
